@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Epoxy Adhesive Automated Data Extraction</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- PDF.js for fallback text extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col antialiased selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Minimalist Sticky Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-[1480px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3.5">
+
+      <!-- Left: Brand & Subtitle -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight">
+            Epoxy Adhesive Automated Data Extraction
+          </h1>
+          <p class="text-xs text-slate-500">
+            1 Row = 1 Lap Shear Strength (MPa) &bull; Monomer Blend &amp; Curing Schema
+          </p>
+        </div>
+      </div>
+
+      <!-- Center: 2-Tab Pill Switcher -->
+      <nav aria-label="Workspace Tabs" class="inline-flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200/80 self-start xl:self-auto">
+        <button
+          id="tab-btn-upload"
+          type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-blue-700 shadow-2xs"
+        >
+          1. Upload &amp; Verify
+          <span id="staging-badge" class="ml-1.5 px-1.5 py-0.5 text-[11px] rounded-full bg-blue-100 text-blue-700">0</span>
+        </button>
+        <button
+          id="tab-btn-master"
+          type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900"
+        >
+          2. Master Data (Verified)
+          <span id="master-badge" class="ml-1.5 px-1.5 py-0.5 text-[11px] rounded-full bg-slate-200 text-slate-700">0</span>
+        </button>
+      </nav>
+
+      <!-- Right: Compact Inline Gemini API Key Bar -->
+      <div class="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-2.5 py-1.5 self-start xl:self-auto">
+        <input
+          id="geminiApiKeyInput"
+          type="password"
+          placeholder="Paste Gemini API Key"
+          aria-label="Gemini API Key"
+          class="w-44 sm:w-52 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/35"
+        />
+        <button
+          id="toggle-api-key-btn"
+          type="button"
+          class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition cursor-pointer"
+        >
+          Show
+        </button>
+        <button
+          id="activate-api-key-btn"
+          type="button"
+          class="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white transition shadow-2xs cursor-pointer whitespace-nowrap"
+        >
+          Activate
+        </button>
+        <span id="api-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
+          <span id="api-status-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+          <span id="api-status-text">Not Ready</span>
+        </span>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1480px] w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: UPLOAD & VERIFY                                              -->
+    <!-- =================================================================== -->
+    <div id="view-upload" class="space-y-6">
+
+      <!-- PDF Upload & Action Card -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center gap-5">
+
+          <!-- Dropzone -->
+          <div
+            id="pdf-dropzone"
+            class="flex-1 border-2 border-dashed border-slate-300 hover:border-blue-400 bg-slate-50/70 hover:bg-blue-50/30 rounded-2xl p-5 transition cursor-pointer flex flex-col sm:flex-row items-center justify-between gap-4"
+          >
+            <div class="flex items-center gap-3.5 text-center sm:text-left">
+              <div class="w-11 h-11 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+              </div>
+              <div>
+                <p id="selected-file-name" class="text-sm font-semibold text-slate-800">
+                  Drop epoxy research paper PDF here, or click to browse
+                </p>
+                <p id="selected-file-meta" class="text-xs text-slate-500 mt-0.5">
+                  Extracts monomer blends, weight/molar ratios, curing schedules &amp; lap shear strength (MPa)
+                </p>
+              </div>
+            </div>
+            <span class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-700 shadow-2xs shrink-0">
+              Choose PDF
+            </span>
+            <input id="pdf-file-input" type="file" accept=".pdf,application/pdf" class="hidden" />
+          </div>
+
+          <!-- Primary Extraction Buttons -->
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+            <button
+              id="load-sample-btn"
+              type="button"
+              class="px-4 py-3 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer whitespace-nowrap"
+            >
+              Load Sample Paper
+            </button>
+            <button
+              id="extract-btn"
+              type="button"
+              class="px-5 py-3 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white transition shadow-xs cursor-pointer inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              <svg id="extract-spinner" class="w-4 h-4 animate-spin hidden" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+              </svg>
+              <span id="extract-btn-label">Extract Data</span>
+            </button>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Staging Verification Table Card -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">
+              Extracted Candidate Rows (Verify Before Approval)
+            </h2>
+            <p class="text-xs text-slate-500">
+              Click any cell to edit inline or click <span class="font-semibold text-blue-600">Blend</span> to edit monomer-composition pairs.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="add-staging-row-btn"
+              type="button"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+            >
+              + Add Row
+            </button>
+            <button
+              id="clear-staging-btn"
+              type="button"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 transition cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              id="approve-all-btn"
+              type="button"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-2xs cursor-pointer"
+            >
+              Approve All to Master
+            </button>
+          </div>
+        </div>
+
+        <div class="table-scroll overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse min-w-[1680px]">
+            <thead>
+              <tr class="bg-slate-100/90 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th class="py-3 px-3 w-10 text-center">#</th>
+                <th class="py-3 px-3 min-w-[180px]">Paper Title</th>
+                <th class="py-3 px-3 min-w-[110px]">Formulation ID</th>
+                <th class="py-3 px-3 min-w-[180px]">Epoxy Monomers</th>
+                <th class="py-3 px-3 min-w-[160px]">Monomer Composition</th>
+                <th class="py-3 px-3 min-w-[140px]">Hardener Blend</th>
+                <th class="py-3 px-3 min-w-[120px]">Mixing Ratio</th>
+                <th class="py-3 px-3 min-w-[130px]">Substrate Type</th>
+                <th class="py-3 px-3 min-w-[140px]">Substrate Treatment</th>
+                <th class="py-3 px-3 min-w-[140px]">Curing Condition</th>
+                <th class="py-3 px-3 min-w-[110px]">Thickness</th>
+                <th class="py-3 px-3 min-w-[130px]">Testing Condition</th>
+                <th class="py-3 px-3 min-w-[115px] bg-blue-50/70 text-blue-800">Lap Shear (MPa)</th>
+                <th class="py-3 px-3 min-w-[160px]">Source Quote</th>
+                <th class="py-3 px-3 w-36 text-right sticky right-0 bg-slate-100 border-l border-slate-200">Verify</th>
+              </tr>
+            </thead>
+            <tbody id="staging-tbody" class="divide-y divide-slate-200 text-xs">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: MASTER DATA (VERIFIED)                                       -->
+    <!-- =================================================================== -->
+    <div id="view-master" class="hidden space-y-6">
+
+      <!-- 3 Clean KPI Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Approved Records</p>
+          <p id="kpi-total-records" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Unique Papers</p>
+          <p id="kpi-unique-papers" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Mean Lap Shear (MPa)</p>
+          <p id="kpi-mean-lapshear" class="text-2xl sm:text-3xl font-bold text-blue-600 mt-1">—</p>
+        </div>
+      </section>
+
+      <!-- Verified Master Table Card -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <input
+              id="master-search-input"
+              type="text"
+              placeholder="Search monomers, substrate, curing, paper..."
+              class="px-3.5 py-2 rounded-xl text-xs border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 w-64 sm:w-80"
+            />
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <label class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer">
+              Import CSV
+              <input id="import-csv-input" type="file" accept=".csv,text/csv" class="hidden" />
+            </label>
+            <button
+              id="export-csv-btn"
+              type="button"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition shadow-2xs cursor-pointer"
+            >
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="table-scroll overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse min-w-[1640px]">
+            <thead>
+              <tr class="bg-slate-100/90 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th class="py-3 px-3 w-10 text-center">#</th>
+                <th class="py-3 px-3 min-w-[180px]">Paper Title</th>
+                <th class="py-3 px-3 min-w-[110px]">Formulation ID</th>
+                <th class="py-3 px-3 min-w-[180px]">Epoxy Monomers</th>
+                <th class="py-3 px-3 min-w-[160px]">Monomer Composition</th>
+                <th class="py-3 px-3 min-w-[140px]">Hardener Blend</th>
+                <th class="py-3 px-3 min-w-[120px]">Mixing Ratio</th>
+                <th class="py-3 px-3 min-w-[130px]">Substrate Type</th>
+                <th class="py-3 px-3 min-w-[140px]">Substrate Treatment</th>
+                <th class="py-3 px-3 min-w-[140px]">Curing Condition</th>
+                <th class="py-3 px-3 min-w-[110px]">Thickness</th>
+                <th class="py-3 px-3 min-w-[130px]">Testing Condition</th>
+                <th class="py-3 px-3 min-w-[115px] bg-blue-50/70 text-blue-800">Lap Shear (MPa)</th>
+                <th class="py-3 px-3 min-w-[160px]">Source Quote</th>
+                <th class="py-3 px-3 w-20 text-right sticky right-0 bg-slate-100 border-l border-slate-200">Action</th>
+              </tr>
+            </thead>
+            <tbody id="master-tbody" class="divide-y divide-slate-200 text-xs">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+
+  </main>
+
+  <!-- Monomer Blend Modal Editor -->
+  <div id="blend-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg p-5 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">Edit Monomer Blend &amp; Composition</h3>
+          <p class="text-xs text-slate-500">Pair each epoxy monomer with its weight %, molar %, or phr ratio.</p>
+        </div>
+        <button id="blend-modal-close" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2 cursor-pointer">&times;</button>
+      </div>
+
+      <div id="blend-pairs-list" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+        <!-- Dynamic monomer-ratio inputs -->
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+        <button
+          id="blend-add-pair-btn"
+          type="button"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+        >
+          + Add Monomer
+        </button>
+        <div class="flex items-center gap-2">
+          <button
+            id="blend-cancel-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            id="blend-save-btn"
+            type="button"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+          >
+            Apply Blend
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Script -->
+  <script>
+    // Configure PDF.js worker if available
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    // =========================================================================
+    // 1. CONSTANTS & STORAGE HELPERS
+    // =========================================================================
+    const STORAGE_KEYS = {
+      API_KEY: "epoxy_gemini_api_key",
+      MASTER_ROWS: "epoxy_master_verified_v1"
+    };
+
+    const FAST_PING_MODELS = [
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-flash"
+    ];
+
+    const EXTRACTION_MODELS = [
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite"
+    ];
+
+    const PING_TIMEOUT_MS = 6000;
+    const EXTRACTION_TIMEOUT_MS = 65000;
+
+    const broadcastChannel =
+      typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("epoxy_master_sync_channel") : null;
+// ... existing code ... -->
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      activeTab: "upload",
+      selectedFile: null,
+      apiKey: "",
+      apiReady: false,
+      activeModel: EXTRACTION_MODELS[0],
+      stagingRows: [],
+      masterRows: [],
+      masterSearch: "",
+      expandedStagingQuotes: new Set(),
+      expandedMasterQuotes: new Set(),
+      blendModalCtx: null
+    };
+
+    function hydrateApiKeyFromStorage() {
+// ... existing code ... -->
+    // =========================================================================
+    // 4. GEMINI REST API (FAST 6s ACTIVATION + MULTIMODAL EXTRACTION)
+    // =========================================================================
+    async function callGeminiEndpoint(modelName, bodyPayload, timeoutMs = PING_TIMEOUT_MS) {
+      const key = state.apiKey.trim();
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(key)}`;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": key
+          },
+          body: JSON.stringify(bodyPayload),
+          signal: controller.signal
+        });
+
+        if (!response.ok) {
+          const errText = await response.text().catch(() => "");
+          throw new Error(`HTTP ${response.status}: ${errText.slice(0, 140)}`);
+        }
+        return await response.json();
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s`);
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function callGeminiWithModels(modelList, bodyPayload, timeoutMs) {
+      let lastError = null;
+
+      for (const modelName of modelList) {
+        try {
+          const data = await callGeminiEndpoint(modelName, bodyPayload, timeoutMs);
+          state.activeModel = modelName;
+          return data;
+        } catch (err) {
+          lastError = err;
+          const msg = String(err?.message || "");
+          if (msg.includes("HTTP 401") || msg.includes("HTTP 403")) {
+            throw err;
+          }
+        }
+      }
+      throw lastError || new Error("Unable to reach Gemini API.");
+    }
+
+    async function handleActivateApi() {
+      const key = state.apiKey.trim();
+      state.apiReady = false;
+      updateApiStatusPill();
+
+      if (!key) {
+        showToast("Enter a Gemini API Key first.", "warn");
+        document.getElementById("geminiApiKeyInput").focus();
+        return;
+      }
+
+      safeSet(STORAGE_KEYS.API_KEY, key);
+
+      const btn = document.getElementById("activate-api-key-btn");
+      btn.disabled = true;
+      btn.textContent = "Activating...";
+
+      try {
+        await callGeminiWithModels(
+          FAST_PING_MODELS,
+          {
+            contents: [{ role: "user", parts: [{ text: "OK" }] }],
+            generationConfig: { maxOutputTokens: 4, temperature: 0 }
+          },
+          PING_TIMEOUT_MS
+        );
+        state.apiReady = true;
+        updateApiStatusPill();
+        showToast("API is Ready.");
+      } catch (err) {
+        state.apiReady = false;
+        updateApiStatusPill();
+        showToast(`Not Ready: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Activate";
+      }
+    }
+
+    // =========================================================================
+    // 5. PDF FILE HANDLING, PAGE IMAGE RENDERING & MULTIMODAL EXTRACTION
+    // =========================================================================
+    function handleFileSelected(file) {
+      if (!file) return;
+      state.selectedFile = file;
+      const sizeKb = (file.size / 1024).toFixed(1);
+      document.getElementById("selected-file-name").textContent = file.name;
+      document.getElementById("selected-file-meta").textContent =
+        `PDF ready (${sizeKb} KB) — Click 'Extract Data' to scan text, tables & figures.`;
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const base64 = result.includes(",") ? result.split(",")[1] : result;
+          resolve(base64);
+        };
+        reader.onerror = () => reject(new Error("Failed to read PDF file."));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    /**
+     * Renders PDF pages to crisp JPEG images AND extracts full page text via PDF.js
+     * so Gemini's vision encoder can directly read bar charts, plots, chemical structures,
+     * and embedded table figures across all pages.
+     */
+    async function extractPdfTextAndPageImages(file, maxPages = 16) {
+      if (!window.pdfjsLib) {
+        return { fullText: "", pageImages: [] };
+      }
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const pageCount = Math.min(pdf.numPages, maxPages);
+        const textChunks = [];
+        const pageImages = [];
+
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { alpha: false });
+
+        for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
+          const page = await pdf.getPage(pageNum);
+
+          // 1. Extract embedded text layer
+          const content = await page.getTextContent();
+          const pageText = content.items.map((item) => item.str).join(" ");
+          textChunks.push(`[Page ${pageNum}] ${pageText}`);
+
+          // 2. Render page to high-resolution JPEG for chart/figure reading
+          // Use 1.85x scale (capped at 1800px max dimension) for crisp axis ticks & data labels
+          const baseViewport = page.getViewport({ scale: 1.0 });
+          const targetScale = Math.min(1.85, 1800 / Math.max(baseViewport.width, baseViewport.height));
+          const viewport = page.getViewport({ scale: Math.max(1.25, targetScale) });
+
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
+          const base64Jpeg = dataUrl.split(",")[1];
+          if (base64Jpeg) {
+            pageImages.push({ pageNum, base64Jpeg });
+          }
+        }
+
+        // Release canvas memory
+        canvas.width = 0;
+        canvas.height = 0;
+
+        return {
+          fullText: textChunks.join("\n"),
+          pageImages
+        };
+      } catch {
+        return { fullText: "", pageImages: [] };
+      }
+    }
+
+    /**
+     * Safely parses a JSON array of objects, recovering all complete {...} records
+     * even if a very large response is truncated near the maxOutputTokens boundary.
+     */
+    function parseExtractionJsonArray(rawText) {
+      const cleaned = String(rawText || "")
+        .trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+
+      try {
+        const direct = JSON.parse(cleaned);
+        if (Array.isArray(direct)) return direct;
+      } catch {
+        // Attempt incremental object recovery if array closing bracket was cut off
+      }
+
+      const recovered = [];
+      let depth = 0;
+      let startIdx = -1;
+      let inString = false;
+      let escapeNext = false;
+
+      for (let i = 0; i < cleaned.length; i++) {
+        const ch = cleaned[i];
+        if (inString) {
+          if (escapeNext) {
+            escapeNext = false;
+          } else if (ch === "\\") {
+            escapeNext = true;
+          } else if (ch === '"') {
+            inString = false;
+          }
+          continue;
+        }
+
+        if (ch === '"') {
+          inString = true;
+        } else if (ch === "{") {
+          if (depth === 0) startIdx = i;
+          depth++;
+        } else if (ch === "}") {
+          depth--;
+          if (depth === 0 && startIdx !== -1) {
+            const candidate = cleaned.slice(startIdx, i + 1);
+            try {
+              recovered.push(JSON.parse(candidate));
+            } catch {
+              // Skip malformed partial object
+            }
+            startIdx = -1;
+          }
+        }
+      }
+
+      return recovered;
+    }
+
+    function normalizeRecord(raw) {
+      const lap = raw?.lapShearMPa;
+      const numericLap =
+        lap === "" || lap === null || lap === undefined || Number.isNaN(Number(lap))
+          ? ""
+          : Number(lap);
+
+      return {
+        id: raw?.id || generateId(),
+        paperTitle: String(raw?.paperTitle ?? "").trim(),
+        formulationId: String(raw?.formulationId ?? "").trim(),
+        epoxyMonomers: String(raw?.epoxyMonomers ?? "").trim(),
+        monomerComposition: String(raw?.monomerComposition ?? "").trim(),
+        hardenerBlend: String(raw?.hardenerBlend ?? "").trim(),
+        mixingRatio: String(raw?.mixingRatio ?? "").trim(),
+        substrateType: String(raw?.substrateType ?? "").trim(),
+        substrateTreatment: String(raw?.substrateTreatment ?? "").trim(),
+        curingCondition: String(raw?.curingCondition ?? "").trim(),
+        adhesiveThickness: String(raw?.adhesiveThickness ?? "").trim(),
+        testingCondition: String(raw?.testingCondition ?? "").trim(),
+        lapShearMPa: numericLap,
+        sourceQuote: String(raw?.sourceQuote ?? "").trim()
+      };
+    }
+
+    async function handleExtractData() {
+      if (!state.selectedFile) {
+        showToast("Select a PDF file first, or click 'Load Sample Paper'.", "warn");
+        return;
+      }
+      if (!state.apiKey.trim() || !state.apiReady) {
+        showToast("Click 'Activate' on your Gemini API Key first.", "warn");
+        document.getElementById("activate-api-key-btn").focus();
+        return;
+      }
+
+      const btn = document.getElementById("extract-btn");
+      const spinner = document.getElementById("extract-spinner");
+      const label = document.getElementById("extract-btn-label");
+      btn.disabled = true;
+      spinner.classList.remove("hidden");
+      label.textContent = "Rendering pages...";
+
+      try {
+        const [base64Pdf, { fullText, pageImages }] = await Promise.all([
+          fileToBase64(state.selectedFile),
+          extractPdfTextAndPageImages(state.selectedFile, 16)
+        ]);
+
+        label.textContent = `Analyzing text & ${pageImages.length} page images...`;
+
+        const systemInstruction = [
+          "You are an exhaustive materials-science and polymer-chemistry data extraction engine specializing in epoxy adhesive formulations (including bio-based epoxy monomers, DGEBA blends, cardanol, vanillin, eugenol, lignin, epoxidized vegetable oils, cycloaliphatic and multifunctional epoxies).",
+          "Perform a thorough TWO-PASS multimodal extraction across ALL pages, tables, text sections, AND figures/charts/images of the research paper:",
+          "1) PASS 1 (TEXT & TABLES): Read the Title, Abstract, Materials/Experimental section, Results & Discussion, all Tables, and Figure Captions to gather shared experimental defaults (paperTitle, hardenerBlend, mixingRatio, substrateType, substrateTreatment, curingCondition, adhesiveThickness, testingCondition) and every tabulated lap-shear value.",
+          "2) PASS 2 (FIGURES, BAR CHARTS, LINE/SCATTER PLOTS & IMAGES): Visually inspect EVERY figure and plot in the attached page images and PDF! In polymer adhesive papers, most lap-shear strength values are plotted in bar charts or line graphs (e.g., Lap Shear Strength vs. monomer wt%/mol% ratio, curing temperature, substrate type, test temperature, or hydrothermal/thermal aging) rather than repeated in tables. Carefully read the y-axis scale, tick marks, bar heights, data labels above bars, legend labels, and inset tables to extract EVERY plotted bar/point!",
+          "3) EXHAUSTIVE GRANULARITY RULE: 1 row = 1 distinct experimental Lap Shear Strength (MPa) measurement. DO NOT summarize, average across different formulations, or report only the best sample. Extract EVERY formulation, EVERY monomer ratio (e.g., 100:0, 90:10, 80:20, 70:30, 50:50), EVERY hardener ratio, EVERY curing condition, EVERY substrate, and EVERY testing condition as its own row.",
+          "4) PROVENANCE: In sourceQuote, cite the exact Table, Section, or Figure number (e.g., 'Fig. 4b (bar chart): DGEBA/VDGE 70:30 = 26.4 MPa' or 'Table 2, Entry 3') and note '(read from Fig. X)' whenever a value is read visually from a chart."
+        ].join("\n");
+
+        const userPrompt = [
+          `Extract ALL experimental epoxy adhesive lap-shear strength records from "${state.selectedFile.name}".`,
+          "Propagate the paper's experimental section details (hardenerBlend, mixingRatio, substrateType, substrateTreatment, curingCondition, adhesiveThickness, testingCondition) onto every row where those standard conditions apply, while capturing row-specific variations (monomer composition, curing schedule, test temp, etc.).",
+          "Convert units to MPa if reported in kPa or Pa (1 MPa = 1 N/mm² = 1000 kPa). Ensure epoxyMonomers lists the exact monomer names/abbreviations and monomerComposition lists their corresponding ratios (e.g., '80:20 wt%', '70:30 mol%', or '100 phr')."
+        ].join(" ");
+
+        const parts = [
+          { text: userPrompt },
+          {
+            inlineData: {
+              mimeType: "application/pdf",
+              data: base64Pdf
+            }
+          }
+        ];
+
+        // Attach high-resolution rendered page images so charts, plots & chemical schemes are read with maximum visual clarity
+        for (const img of pageImages) {
+          parts.push({ text: `--- Page ${img.pageNum} Visual Image (inspect all figures, bar charts, plots & tables on this page) ---` });
+          parts.push({
+            inlineData: {
+              mimeType: "image/jpeg",
+              data: img.base64Jpeg
+            }
+          });
+        }
+
+        if (fullText && fullText.length > 60) {
+          parts.push({
+            text: `--- Full Extracted Text Layer (${state.selectedFile.name}) ---\n${fullText.slice(0, 60000)}`
+          });
+        }
+
+        const payload = {
+          systemInstruction: {
+            parts: [{ text: systemInstruction }]
+          },
+          contents: [{ role: "user", parts }],
+          generationConfig: {
+            temperature: 0,
+            maxOutputTokens: 16384,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  paperTitle: { type: "STRING" },
+                  formulationId: { type: "STRING" },
+                  epoxyMonomers: { type: "STRING" },
+                  monomerComposition: { type: "STRING" },
+                  hardenerBlend: { type: "STRING" },
+                  mixingRatio: { type: "STRING" },
+                  substrateType: { type: "STRING" },
+                  substrateTreatment: { type: "STRING" },
+                  curingCondition: { type: "STRING" },
+                  adhesiveThickness: { type: "STRING" },
+                  testingCondition: { type: "STRING" },
+                  lapShearMPa: { type: "NUMBER" },
+                  sourceQuote: { type: "STRING" }
+                },
+                required: [
+                  "paperTitle",
+                  "formulationId",
+                  "epoxyMonomers",
+                  "monomerComposition",
+                  "hardenerBlend",
+                  "mixingRatio",
+                  "substrateType",
+                  "substrateTreatment",
+                  "curingCondition",
+                  "adhesiveThickness",
+                  "testingCondition",
+                  "lapShearMPa",
+                  "sourceQuote"
+                ]
+              }
+            }
+          }
+        };
+
+        const result = await callGeminiWithModels(
+          EXTRACTION_MODELS,
+          payload,
+          EXTRACTION_TIMEOUT_MS
+        );
+        state.apiReady = true;
+        updateApiStatusPill();
+
+        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+        const parsed = parseExtractionJsonArray(rawText);
+        const rows = parsed.map(normalizeRecord);
+
+        if (rows.length === 0) {
+          showToast("No lap-shear records found in PDF. Try adding rows manually.", "warn");
+        } else {
+          state.stagingRows = [...rows, ...state.stagingRows];
+          renderStagingTable();
+          showToast(`Extracted ${rows.length} candidate row(s) from text, tables & figures.`);
+        }
+      } catch (err) {
+        showToast(`Extraction failed: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+        spinner.classList.add("hidden");
+        label.textContent = "Extract Data";
+      }
+    }
+
+    function loadSamplePaperRows() {
+// ... existing code ... -->
