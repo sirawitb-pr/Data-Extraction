@@ -1,0 +1,1820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Epoxy Adhesive Automated Data Extraction</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    [contenteditable="true"] {
+      outline: none;
+      border-radius: 0.375rem;
+      transition: background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    [contenteditable="true"]:hover {
+      background-color: #f1f5f9;
+    }
+    [contenteditable="true"]:focus {
+      background-color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35);
+    }
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Monomer Blend Editor Modal -->
+  <div id="blend-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Edit Epoxy Monomer Blend</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Define individual epoxy monomers and their composition ratios.</p>
+        </div>
+        <button id="blend-modal-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">&times;</button>
+      </div>
+
+      <div class="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
+        <div class="grid grid-cols-12 gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 px-1">
+          <div class="col-span-6">Epoxy Monomer</div>
+          <div class="col-span-5">Composition / Amount</div>
+          <div class="col-span-1"></div>
+        </div>
+        <div id="blend-pairs-container" class="space-y-2"></div>
+        <button
+          id="blend-add-pair-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+        >
+          + Add Monomer Component
+        </button>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+        <button id="blend-modal-cancel" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer">
+          Cancel
+        </button>
+        <button id="blend-modal-save" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition shadow-2xs cursor-pointer">
+          Apply Blend
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sync Room Modal (Optional Multi-User Cloud Sync for GitHub Pages) -->
+  <div id="sync-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Team Sync Room (Live Master Data)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Collaborate across devices via Firebase Firestore or generate a shareable team link.</p>
+        </div>
+        <button id="sync-modal-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">&times;</button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600 space-y-1">
+          <div class="font-semibold text-slate-800">How multi-user sync works:</div>
+          <p>1. By default, verified rows save to your browser (<code class="font-mono text-[11px]">localStorage</code>) and sync live across open tabs.</p>
+          <p>2. For live cross-laptop collaboration on GitHub Pages, paste your Firebase Web Config JSON and Room ID below, or copy a team invite URL.</p>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label for="sync-room-id-input" class="block text-xs font-semibold text-slate-700 mb-1">Room ID</label>
+            <input
+              id="sync-room-id-input"
+              type="text"
+              value="epoxy-master-v1"
+              placeholder="epoxy-master-v1"
+              class="w-full px-3 py-2 rounded-xl text-xs font-mono border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
+          </div>
+          <div>
+            <label for="sync-firebase-input" class="block text-xs font-semibold text-slate-700 mb-1">Firebase Web Config JSON (Optional)</label>
+            <textarea
+              id="sync-firebase-input"
+              rows="3"
+              placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "appId": "..."}'
+              class="w-full px-3 py-2 rounded-xl text-xs font-mono border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            ></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <button id="copy-share-link-btn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition cursor-pointer">
+          Copy Shareable Link
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="disconnect-sync-btn" type="button" class="hidden px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+            Local Mode
+          </button>
+          <button id="connect-sync-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-2xs cursor-pointer">
+            Connect Live Sync
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-[1480px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3.5">
+
+      <!-- Left: Title & Subtitle -->
+      <div class="min-w-0">
+        <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 leading-snug">
+          Epoxy Adhesive Automated Data Extraction
+        </h1>
+        <p class="text-xs text-slate-500 mt-0.5">
+          Extract epoxy adhesive parameters and build master data efficacy.
+        </p>
+      </div>
+
+      <!-- Center: Clean 2-Tab Pill Switcher -->
+      <nav class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-full border border-slate-200/80 self-start xl:self-auto shrink-0" aria-label="Workspace Tabs">
+        <button
+          id="tab-btn-upload"
+          type="button"
+          class="px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer bg-blue-600 text-white shadow-2xs flex items-center gap-2"
+        >
+          <span>1. Upload &amp; Verify</span>
+          <span id="badge-pending" class="px-1.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-blue-500 text-white">0</span>
+        </button>
+        <button
+          id="tab-btn-master"
+          type="button"
+          class="px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900 flex items-center gap-2"
+        >
+          <span>2. Master Data (Verified)</span>
+          <span id="badge-master" class="px-1.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-100 text-emerald-800">0</span>
+        </button>
+      </nav>
+
+      <!-- Right: Compact Inline Gemini API Key Bar -->
+      <div class="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-2.5 py-1.5 self-start xl:self-auto">
+        <input
+          id="geminiApiKeyInput"
+          type="password"
+          placeholder="Paste Gemini API Key (AQ... or AIza...)"
+          aria-label="Gemini API Key"
+          class="w-48 sm:w-60 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/35"
+        />
+        <button
+          id="toggle-api-key-btn"
+          type="button"
+          class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition cursor-pointer"
+        >
+          Show
+        </button>
+        <button
+          id="test-api-key-btn"
+          type="button"
+          class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition cursor-pointer whitespace-nowrap"
+        >
+          Test API
+        </button>
+        <span id="api-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+          <span id="api-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          <span id="api-status-text">No Key</span>
+        </span>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1480px] w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: 1. UPLOAD & VERIFY                                           -->
+    <!-- =================================================================== -->
+    <div id="panel-upload" class="space-y-6">
+
+      <!-- Minimalist PDF Upload Card -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs">
+        <div
+          id="pdf-dropzone"
+          class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/70 hover:bg-blue-50/30 rounded-2xl p-6 sm:p-8 text-center transition cursor-pointer"
+        >
+          <input id="pdf-file-input" type="file" accept=".pdf,application/pdf" class="hidden" />
+          <div class="mx-auto w-11 h-11 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-blue-600 mb-3 shadow-2xs">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+            </svg>
+          </div>
+          <p class="text-sm font-semibold text-slate-800">
+            Drop PDF research paper here or click to select
+          </p>
+          <p id="selected-file-label" class="text-xs text-slate-500 mt-1 font-mono">
+            1 Row = 1 Lap Shear Strength (MPa) value
+          </p>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <button
+            id="load-sample-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+          >
+            Load Sample Paper
+          </button>
+
+          <button
+            id="extract-btn"
+            type="button"
+            class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white transition shadow-2xs flex items-center gap-2 cursor-pointer"
+          >
+            <svg id="extract-spinner" class="hidden w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            <span id="extract-btn-label">Extract Data</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Staging Review Table -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">Staging Review &amp; Verification</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Click any cell to edit inline, or click <strong>Edit Blend</strong> to configure monomer ratios.</p>
+          </div>
+
+          <!-- Minimal Action Bar: + Add Row, Approve All to Master, Clear -->
+          <div class="flex items-center gap-2 flex-wrap">
+            <button
+              id="staging-add-row-btn"
+              type="button"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+            >
+              + Add Row
+            </button>
+            <button
+              id="approve-all-btn"
+              type="button"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-2xs cursor-pointer"
+            >
+              Approve All to Master
+            </button>
+            <button
+              id="staging-clear-btn"
+              type="button"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition cursor-pointer"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div class="table-scroll overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse min-w-[1780px]">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-3 sticky left-0 z-20 bg-slate-50 border-r border-slate-200">Paper Title</th>
+                <th class="py-3 px-3">Formulation ID</th>
+                <th class="py-3 px-3">Epoxy Monomer List</th>
+                <th class="py-3 px-3">Monomer Composition</th>
+                <th class="py-3 px-3">Hardener Blend</th>
+                <th class="py-3 px-3">Mixing / Stoich Ratio</th>
+                <th class="py-3 px-3">Substrate Type</th>
+                <th class="py-3 px-3">Substrate Treatment</th>
+                <th class="py-3 px-3">Curing Condition</th>
+                <th class="py-3 px-3">Adhesive Thickness</th>
+                <th class="py-3 px-3">Testing Condition</th>
+                <th class="py-3 px-3">Lap Shear (MPa)</th>
+                <th class="py-3 px-3">Source Quote</th>
+                <th class="py-3 px-3 sticky right-0 z-20 bg-slate-100 border-l border-slate-200 text-right text-slate-700">Action</th>
+              </tr>
+            </thead>
+            <tbody id="staging-tbody" class="divide-y divide-slate-200 text-xs text-slate-800"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: 2. MASTER DATA (VERIFIED)                                    -->
+    <!-- =================================================================== -->
+    <div id="panel-master" class="hidden space-y-6">
+
+      <!-- 4 Concise KPI Cards -->
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs">
+          <div class="text-xs font-medium text-slate-500">Approved Records</div>
+          <div id="kpi-approved" class="text-2xl font-bold font-mono text-slate-900 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs">
+          <div class="text-xs font-medium text-slate-500">Unique Papers</div>
+          <div id="kpi-papers" class="text-2xl font-bold font-mono text-slate-900 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs">
+          <div class="text-xs font-medium text-slate-500">Unique Monomers</div>
+          <div id="kpi-monomers" class="text-2xl font-bold font-mono text-blue-600 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs">
+          <div class="text-xs font-medium text-slate-500">Mean Lap Shear (MPa)</div>
+          <div id="kpi-mean-mpa" class="text-2xl font-bold font-mono text-emerald-600 mt-1">—</div>
+        </div>
+      </section>
+
+      <!-- Verified Master Table Card -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <input
+              id="master-search-input"
+              type="text"
+              placeholder="Search monomers, substrate, curing, paper..."
+              class="px-3.5 py-2 rounded-xl text-xs border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 w-64 sm:w-80"
+            />
+            <span id="sync-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+              <span id="sync-status-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              <span id="sync-status-text">Local + Multi-Tab Live Sync</span>
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <button
+              id="open-sync-modal-btn"
+              type="button"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+            >
+              Sync Room
+            </button>
+            <label class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer">
+              Import CSV
+              <input id="import-csv-input" type="file" accept=".csv,text/csv" class="hidden" />
+            </label>
+            <button
+              id="export-csv-btn"
+              type="button"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition shadow-2xs cursor-pointer"
+            >
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="table-scroll overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse min-w-[1780px]">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-3 sticky left-0 z-20 bg-slate-50 border-r border-slate-200">Paper Title</th>
+                <th class="py-3 px-3">Formulation ID</th>
+                <th class="py-3 px-3">Epoxy Monomer List</th>
+                <th class="py-3 px-3">Monomer Composition</th>
+                <th class="py-3 px-3">Hardener Blend</th>
+                <th class="py-3 px-3">Mixing / Stoich Ratio</th>
+                <th class="py-3 px-3">Substrate Type</th>
+                <th class="py-3 px-3">Substrate Treatment</th>
+                <th class="py-3 px-3">Curing Condition</th>
+                <th class="py-3 px-3">Adhesive Thickness</th>
+                <th class="py-3 px-3">Testing Condition</th>
+                <th class="py-3 px-3">Lap Shear (MPa)</th>
+                <th class="py-3 px-3">Source Quote</th>
+                <th class="py-3 px-3 sticky right-0 z-20 bg-slate-100 border-l border-slate-200 text-right"></th>
+              </tr>
+            </thead>
+            <tbody id="master-tbody" class="divide-y divide-slate-200 text-xs text-slate-800"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script type="module">
+    import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      query,
+      orderBy
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. STORAGE KEYS & SAMPLE DATA
+    // =========================================================================
+    const STORAGE_KEYS = {
+      API_KEY: "epoxy_gemini_api_key",
+      MASTER_ROWS: "epoxy_master_verified_v1",
+      FIREBASE_CFG: "epoxy_sync_firebase_cfg_v1",
+      ROOM_ID: "epoxy_sync_room_id_v1"
+    };
+
+    const MODEL_FALLBACK_CHAIN = [
+      "gemini-4-hydrogen",
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite"
+    ];
+
+    const SAMPLE_PAPER = {
+      filename: "BioBased_Cardanol_Isosorbide_Epoxy_2025.pdf",
+      records: [
+        {
+          paperTitle: "Synergistic Toughening of Cardanol/Isosorbide Epoxy Structural Adhesives",
+          formulationId: "Blend B4-Steel",
+          epoxyMonomers: "DGEBA, ISDGE, Cardanol Epoxy",
+          monomerComposition: "40 wt% DGEBA / 20 wt% ISDGE / 40 wt% Cardanol Epoxy",
+          hardenerBlend: "IPDA / Jeffamine D-230 (0.50 / 0.50)",
+          mixingRatio: "r = 1.2 (amine H : epoxy)",
+          substrateType: "Cold-Rolled Steel",
+          substrateTreatment: "Grit-blasted (120 mesh Al2O3) & acetone degreased",
+          curingCondition: "90 °C / 12 h + 120 °C / 1 h",
+          adhesiveThickness: "0.10 mm",
+          testingCondition: "ASTM D1002, 1.3 mm/min, 25 °C",
+          lapShearMPa: 23.84,
+          sourceQuote: "Table 2: Blend B4 (40 wt% DGEBA, 20 wt% ISDGE, 40 wt% cardanol epoxy) cured with 50:50 IPDA/Jeffamine D-230 at r = 1.2 reached 23.84 MPa on grit-blasted steel."
+        },
+        {
+          paperTitle: "Synergistic Toughening of Cardanol/Isosorbide Epoxy Structural Adhesives",
+          formulationId: "Blend T2-Al",
+          epoxyMonomers: "DGEBF, GDGE, Cardanol Epoxy",
+          monomerComposition: "50 wt% DGEBF / 20 wt% GDGE / 30 wt% Cardanol Epoxy",
+          hardenerBlend: "Jeffamine D-230 (1.00)",
+          mixingRatio: "r = 0.9",
+          substrateType: "Aluminum 6061-T6",
+          substrateTreatment: "Alkaline degrease + phosphoric acid anodizing",
+          curingCondition: "90 °C / 12 h",
+          adhesiveThickness: "0.12 mm",
+          testingCondition: "ASTM D1002, 1.3 mm/min, 25 °C",
+          lapShearMPa: 21.15,
+          sourceQuote: "Section 3.3: Ternary DGEBF/GDGE/Cardanol (50:20:30) cured at r = 0.9 achieved 21.15 MPa on anodized Al 6061."
+        }
+      ]
+    };
+
+    const memoryStore = new Map();
+    function safeGet(k) {
+      try {
+        const val = localStorage.getItem(k);
+        if (val !== null) return val;
+      } catch {
+        // Fallback for sandboxed iframes
+      }
+      return memoryStore.has(k) ? memoryStore.get(k) : null;
+    }
+
+    function safeSet(k, v) {
+      memoryStore.set(k, v);
+      try {
+        localStorage.setItem(k, v);
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+
+    let broadcastChannel = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        broadcastChannel = new BroadcastChannel("epoxy_master_broadcast_v1");
+      }
+    } catch {
+      broadcastChannel = null;
+    }
+
+    try {
+      if (window.pdfjsLib?.GlobalWorkerOptions) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      }
+    } catch {
+      // Handled gracefully
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      activeTab: "upload",
+      selectedFile: null,
+      apiKey: "",
+      apiVerified: false,
+      activeModel: MODEL_FALLBACK_CHAIN[0],
+      roomId: safeGet(STORAGE_KEYS.ROOM_ID) || "epoxy-master-v1",
+      firebaseCfgRaw: safeGet(STORAGE_KEYS.FIREBASE_CFG) || "",
+      cloudConnected: false,
+      db: null,
+      unsubscribeCloud: null,
+      stagingRows: [],
+      masterRows: [],
+      masterSearch: "",
+      expandedStagingQuotes: new Set(),
+      expandedMasterQuotes: new Set(),
+      blendModalCtx: null
+    };
+
+    function hydrateApiKeyFromUrlOrStorage() {
+      const params = new URLSearchParams(window.location.search);
+      const urlKey = (params.get("key") || "").trim();
+      if (urlKey) {
+        state.apiKey = urlKey;
+        safeSet(STORAGE_KEYS.API_KEY, urlKey);
+        // Clean ?key= from address bar for safety
+        params.delete("key");
+        const cleanSearch = params.toString();
+        const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}${window.location.hash}`;
+        window.history.replaceState({}, "", cleanUrl);
+        return;
+      }
+      state.apiKey = (safeGet(STORAGE_KEYS.API_KEY) || "").trim();
+    }
+
+    // =========================================================================
+    // 3. UI UTILITIES (TOASTS, ESCAPING, MONOMER CHIPS)
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      if (!container) return;
+      const el = document.createElement("div");
+      const styles =
+        type === "error"
+          ? "bg-rose-900 text-white border-rose-700"
+          : type === "warn"
+          ? "bg-amber-900 text-white border-amber-700"
+          : "bg-slate-900 text-white border-slate-700";
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-lg transition-all duration-200 ${styles}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(4px)";
+        setTimeout(() => el.remove(), 200);
+      }, 3200);
+    }
+
+    function esc(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function updateApiStatusPill() {
+      const pill = document.getElementById("api-status-pill");
+      const dot = document.getElementById("api-status-dot");
+      const text = document.getElementById("api-status-text");
+      const hasKey = Boolean(state.apiKey.trim());
+
+      if (!hasKey) {
+        pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap";
+        dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500";
+        text.textContent = "No Key";
+      } else if (state.apiVerified) {
+        pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap";
+        dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
+        text.textContent = "Connected";
+      } else {
+        pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap";
+        dot.className = "w-1.5 h-1.5 rounded-full bg-blue-500";
+        text.textContent = "Ready";
+      }
+    }
+
+    function parseMonomerPairs(monomerListStr, compositionStr) {
+      const monomers = String(monomerListStr || "")
+        .split(/[,;/]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const segments = String(compositionStr || "")
+        .split(/[/;,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      if (segments.length > 0) {
+        return segments.map((seg, i) => {
+          const prefixMatch = seg.match(/^([\d.]+\s*(?:wt%|mol%|vol%|phr|parts|%)?)\s+(.+)$/i);
+          if (prefixMatch) {
+            return { amount: prefixMatch[1].trim(), monomer: prefixMatch[2].trim() };
+          }
+          const suffixMatch = seg.match(/^(.+?)\s*[:(]\s*([\d.]+\s*(?:wt%|mol%|vol%|phr|%)?)\)?$/i);
+          if (suffixMatch) {
+            return { monomer: suffixMatch[1].trim(), amount: suffixMatch[2].trim() };
+          }
+          return { monomer: monomers[i] || seg, amount: "" };
+        });
+      }
+      if (monomers.length > 0) {
+        return monomers.map((m) => ({ monomer: m, amount: "" }));
+      }
+      return [{ monomer: "", amount: "" }];
+    }
+
+    function renderMonomerBadges(monomerListStr, compositionStr) {
+      const pairs = parseMonomerPairs(monomerListStr, compositionStr).filter((p) => p.monomer);
+      if (pairs.length === 0) return "";
+      return `
+        <div class="flex flex-wrap gap-1 mt-1">
+          ${pairs
+            .map(
+              (p) => `
+            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+              ${p.amount ? `<span class="font-mono font-semibold text-blue-700">${esc(p.amount)}</span>` : ""}
+              <span>${esc(p.monomer)}</span>
+            </span>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 4. GEMINI REST API (SUPPORTS AQ... & AIza... VIA x-goog-api-key + ?key=)
+    // =========================================================================
+    async function callGeminiEndpoint(modelName, bodyPayload) {
+      const key = state.apiKey.trim();
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(key)}`;
+
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": key
+        },
+        body: JSON.stringify(bodyPayload)
+      });
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => "");
+        throw new Error(`HTTP ${response.status}: ${errText.slice(0, 140)}`);
+      }
+      return response.json();
+    }
+
+    async function callGeminiWithFallback(bodyPayload) {
+      let lastError = null;
+      for (const modelName of MODEL_FALLBACK_CHAIN) {
+        try {
+          const data = await callGeminiEndpoint(modelName, bodyPayload);
+          state.activeModel = modelName;
+          return data;
+        } catch (err) {
+          lastError = err;
+          // If unauthorized/invalid key, don't retry further models unnecessarily
+          if (String(err.message).includes("HTTP 401") || String(err.message).includes("HTTP 403")) {
+            throw err;
+          }
+        }
+      }
+      throw lastError || new Error("All Gemini models failed to respond.");
+    }
+
+    async function handleTestApi() {
+      const key = state.apiKey.trim();
+      if (!key) {
+        showToast("Paste your Gemini API Key first.", "warn");
+        document.getElementById("geminiApiKeyInput").focus();
+        return;
+      }
+
+      const btn = document.getElementById("test-api-key-btn");
+      btn.disabled = true;
+      btn.textContent = "Testing...";
+
+      try {
+        await callGeminiWithFallback({
+          contents: [{ role: "user", parts: [{ text: "Reply with OK" }] }]
+        });
+        state.apiVerified = true;
+        updateApiStatusPill();
+        showToast(`Connected via ${state.activeModel}!`);
+      } catch (err) {
+        state.apiVerified = false;
+        updateApiStatusPill();
+        showToast(`API test failed: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Test API";
+      }
+    }
+
+    // =========================================================================
+    // 5. PDF TEXT + MULTIMODAL EXTRACTION
+    // =========================================================================
+    async function extractPdfTextFallback(file) {
+      if (!window.pdfjsLib?.getDocument) return "";
+      try {
+        const buffer = await file.arrayBuffer();
+        const pdfDoc = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+        const texts = [];
+        const maxPages = Math.min(pdfDoc.numPages || 1, 20);
+        for (let p = 1; p <= maxPages; p++) {
+          const page = await pdfDoc.getPage(p);
+          const content = await page.getTextContent();
+          const line = content.items.map((it) => it.str || "").join(" ").trim();
+          if (line) texts.push(`[Page ${p}] ${line}`);
+        }
+        return texts.join("\n").replace(/\s+/g, " ").trim();
+      } catch {
+        return "";
+      }
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const str = String(reader.result || "");
+          const idx = str.indexOf(",");
+          resolve(idx >= 0 ? str.slice(idx + 1) : str);
+        };
+        reader.onerror = () => reject(new Error("Could not read PDF file."));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleExtractData() {
+      if (!state.selectedFile) {
+        showToast("Select a PDF file first, or click 'Load Sample Paper'.", "warn");
+        return;
+      }
+      if (!state.apiKey.trim()) {
+        showToast("Paste your Gemini API Key in the top bar first.", "warn");
+        document.getElementById("geminiApiKeyInput").focus();
+        return;
+      }
+
+      const btn = document.getElementById("extract-btn");
+      const spinner = document.getElementById("extract-spinner");
+      const label = document.getElementById("extract-btn-label");
+      btn.disabled = true;
+      spinner.classList.remove("hidden");
+      label.textContent = "Extracting...";
+
+      try {
+        const [base64Pdf, fallbackText] = await Promise.all([
+          fileToBase64(state.selectedFile),
+          extractPdfTextFallback(state.selectedFile)
+        ]);
+
+        const instruction = [
+          "You are a materials science data extraction engine specialized in epoxy adhesive formulations.",
+          "Extract every experimental lap-shear strength measurement from the attached research paper.",
+          "STRICT RULE: 1 row = 1 Lap Shear Strength (MPa) value.",
+          "Focus carefully on the epoxy monomer list and exact monomer composition ratios.",
+          "Return a JSON array of objects with exact keys:",
+          "paperTitle, formulationId, epoxyMonomers, monomerComposition, hardenerBlend, mixingRatio, substrateType, substrateTreatment, curingCondition, adhesiveThickness, testingCondition, lapShearMPa, sourceQuote.",
+          "Use '' for missing text fields and include a verbatim quote/table reference in sourceQuote."
+        ].join(" ");
+
+        const parts = [
+          { text: instruction },
+          {
+            inlineData: {
+              mimeType: "application/pdf",
+              data: base64Pdf
+            }
+          }
+        ];
+
+        if (fallbackText && fallbackText.length > 60) {
+          parts.push({
+            text: `Extracted PDF text (${state.selectedFile.name}):\n${fallbackText.slice(0, 35000)}`
+          });
+        }
+
+        const payload = {
+          contents: [{ role: "user", parts }],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  paperTitle: { type: "STRING" },
+                  formulationId: { type: "STRING" },
+                  epoxyMonomers: { type: "STRING" },
+                  monomerComposition: { type: "STRING" },
+                  hardenerBlend: { type: "STRING" },
+                  mixingRatio: { type: "STRING" },
+                  substrateType: { type: "STRING" },
+                  substrateTreatment: { type: "STRING" },
+                  curingCondition: { type: "STRING" },
+                  adhesiveThickness: { type: "STRING" },
+                  testingCondition: { type: "STRING" },
+                  lapShearMPa: { type: "NUMBER" },
+                  sourceQuote: { type: "STRING" }
+                },
+                required: [
+                  "paperTitle",
+                  "formulationId",
+                  "epoxyMonomers",
+                  "monomerComposition",
+                  "hardenerBlend",
+                  "mixingRatio",
+                  "substrateType",
+                  "substrateTreatment",
+                  "curingCondition",
+                  "adhesiveThickness",
+                  "testingCondition",
+                  "lapShearMPa",
+                  "sourceQuote"
+                ]
+              }
+            }
+          }
+        };
+
+        const result = await callGeminiWithFallback(payload);
+        state.apiVerified = true;
+        updateApiStatusPill();
+
+        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+        const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+        const parsed = JSON.parse(cleaned);
+
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          showToast("No lap-shear records found in this PDF.", "warn");
+          return;
+        }
+
+        const defaultTitle = state.selectedFile.name.replace(/\.pdf$/i, "");
+        state.stagingRows = parsed.map((r, idx) => ({
+          paperTitle: String(r.paperTitle || defaultTitle).trim(),
+          formulationId: String(r.formulationId || `Formulation-${idx + 1}`).trim(),
+          epoxyMonomers: String(r.epoxyMonomers || "").trim(),
+          monomerComposition: String(r.monomerComposition || "").trim(),
+          hardenerBlend: String(r.hardenerBlend || "").trim(),
+          mixingRatio: String(r.mixingRatio || "").trim(),
+          substrateType: String(r.substrateType || "").trim(),
+          substrateTreatment: String(r.substrateTreatment || "").trim(),
+          curingCondition: String(r.curingCondition || "").trim(),
+          adhesiveThickness: String(r.adhesiveThickness || "").trim(),
+          testingCondition: String(r.testingCondition || "").trim(),
+          lapShearMPa:
+            r.lapShearMPa === null || r.lapShearMPa === undefined || Number.isNaN(Number(r.lapShearMPa))
+              ? ""
+              : Number(r.lapShearMPa),
+          sourceQuote: String(r.sourceQuote || "").trim()
+        }));
+
+        state.expandedStagingQuotes.clear();
+        renderStagingTable();
+        showToast(`Extracted ${state.stagingRows.length} row(s) via ${state.activeModel}.`);
+      } catch (err) {
+        showToast(`Extraction failed: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+        spinner.classList.add("hidden");
+        label.textContent = "Extract Data";
+      }
+    }
+
+    // =========================================================================
+    // 6. MASTER DATA PERSISTENCE & LIVE SYNC (LOCAL + BROADCAST + FIRESTORE)
+    // =========================================================================
+    function loadLocalMasterRows() {
+      const raw = safeGet(STORAGE_KEYS.MASTER_ROWS);
+      if (!raw) {
+        state.masterRows = [];
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        state.masterRows = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        state.masterRows = [];
+      }
+    }
+
+    function saveLocalMasterRows(broadcast = true) {
+      safeSet(STORAGE_KEYS.MASTER_ROWS, JSON.stringify(state.masterRows));
+      if (broadcast && broadcastChannel) {
+        broadcastChannel.postMessage({ type: "MASTER_SYNC" });
+      }
+    }
+
+    async function connectFirestoreSync(cfgRaw, roomId, silent = false) {
+      const trimmed = String(cfgRaw || "").trim();
+      if (!trimmed) return false;
+      try {
+        const normalized = trimmed
+          .replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")
+          .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+          .replace(/'/g, '"');
+        const cfg = JSON.parse(normalized);
+        if (!cfg.apiKey || !cfg.projectId) {
+          throw new Error("Firebase config requires apiKey and projectId.");
+        }
+
+        if (state.unsubscribeCloud) {
+          state.unsubscribeCloud();
+          state.unsubscribeCloud = null;
+        }
+        for (const app of getApps()) {
+          await deleteApp(app);
+        }
+
+        const app = initializeApp(cfg);
+        const db = getFirestore(app);
+        const cleanRoom = (roomId || "epoxy-master-v1").trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+        const colRef = collection(db, "rooms", cleanRoom, "records");
+        const q = query(colRef, orderBy("createdAt", "desc"));
+
+        state.db = db;
+        state.roomId = cleanRoom;
+        state.cloudConnected = true;
+
+        state.unsubscribeCloud = onSnapshot(
+          q,
+          (snapshot) => {
+            const rows = [];
+            snapshot.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+            state.masterRows = rows;
+            renderMasterTable();
+            updateSyncStatusBadge();
+          },
+          (err) => {
+            state.cloudConnected = false;
+            updateSyncStatusBadge();
+            showToast(`Cloud sync error: ${err.message}`, "error");
+          }
+        );
+
+        safeSet(STORAGE_KEYS.FIREBASE_CFG, trimmed);
+        safeSet(STORAGE_KEYS.ROOM_ID, cleanRoom);
+        updateSyncStatusBadge();
+        if (!silent) showToast(`Connected to Live Sync Room: ${cleanRoom}`);
+        return true;
+      } catch (err) {
+        state.cloudConnected = false;
+        updateSyncStatusBadge();
+        if (!silent) showToast(`Sync error: ${err.message}`, "error");
+        return false;
+      }
+    }
+
+    async function disconnectFirestoreSync() {
+      if (state.unsubscribeCloud) {
+        state.unsubscribeCloud();
+        state.unsubscribeCloud = null;
+      }
+      state.db = null;
+      state.cloudConnected = false;
+      safeSet(STORAGE_KEYS.FIREBASE_CFG, "");
+      loadLocalMasterRows();
+      renderMasterTable();
+      updateSyncStatusBadge();
+      showToast("Switched to Local + Multi-Tab Live Sync.");
+    }
+
+    function updateSyncStatusBadge() {
+      const text = document.getElementById("sync-status-text");
+      const dot = document.getElementById("sync-status-dot");
+      const disconnectBtn = document.getElementById("disconnect-sync-btn");
+      if (state.cloudConnected) {
+        text.textContent = `Live Cloud Room: ${state.roomId}`;
+        dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse";
+        disconnectBtn.classList.remove("hidden");
+      } else {
+        text.textContent = "Local + Multi-Tab Live Sync";
+        dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
+        disconnectBtn.classList.add("hidden");
+      }
+    }
+
+    async function addApprovedRecord(record) {
+      if (state.cloudConnected && state.db) {
+        const ref = doc(collection(state.db, "rooms", state.roomId, "records"), record.id);
+        await setDoc(ref, record);
+      } else {
+        state.masterRows.unshift(record);
+        saveLocalMasterRows(true);
+        renderMasterTable();
+      }
+    }
+
+    async function updateMasterField(id, field, value) {
+      if (state.cloudConnected && state.db) {
+        const ref = doc(collection(state.db, "rooms", state.roomId, "records"), id);
+        await updateDoc(ref, { [field]: value });
+      } else {
+        const row = state.masterRows.find((r) => r.id === id);
+        if (row) {
+          row[field] = value;
+          saveLocalMasterRows(true);
+          if (field === "lapShearMPa" || field === "paperTitle" || field === "epoxyMonomers") {
+            renderMasterTable();
+          }
+        }
+      }
+    }
+
+    async function deleteMasterRow(id) {
+      if (state.cloudConnected && state.db) {
+        const ref = doc(collection(state.db, "rooms", state.roomId, "records"), id);
+        await deleteDoc(ref);
+      } else {
+        state.masterRows = state.masterRows.filter((r) => r.id !== id);
+        saveLocalMasterRows(true);
+        renderMasterTable();
+      }
+    }
+
+    // =========================================================================
+    // 7. MONOMER BLEND EDITOR MODAL
+    // =========================================================================
+    function openBlendModal(ctx) {
+      state.blendModalCtx = ctx;
+      const container = document.getElementById("blend-pairs-container");
+      container.innerHTML = "";
+
+      const row =
+        ctx.source === "staging"
+          ? state.stagingRows[ctx.index]
+          : state.masterRows.find((r) => r.id === ctx.id);
+      if (!row) return;
+
+      const pairs = parseMonomerPairs(row.epoxyMonomers, row.monomerComposition);
+      pairs.forEach((p) => addBlendPairRow(p.monomer, p.amount));
+      document.getElementById("blend-modal").classList.remove("hidden");
+    }
+
+    function addBlendPairRow(monomerVal = "", amountVal = "") {
+      const container = document.getElementById("blend-pairs-container");
+      const div = document.createElement("div");
+      div.className = "grid grid-cols-12 gap-2 items-center blend-pair-row";
+      div.innerHTML = `
+        <div class="col-span-6">
+          <input type="text" value="${esc(monomerVal)}" placeholder="e.g., DGEBA, Cardanol Epoxy" class="pair-monomer w-full px-2.5 py-1.5 rounded-lg text-xs border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/35" />
+        </div>
+        <div class="col-span-5">
+          <input type="text" value="${esc(amountVal)}" placeholder="e.g., 50 wt%" class="pair-amount w-full px-2.5 py-1.5 rounded-lg text-xs font-mono border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/35" />
+        </div>
+        <div class="col-span-1 text-right">
+          <button type="button" class="remove-pair w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer">&times;</button>
+        </div>
+      `;
+      div.querySelector(".remove-pair").addEventListener("click", () => {
+        if (container.querySelectorAll(".blend-pair-row").length > 1) {
+          div.remove();
+        }
+      });
+      container.appendChild(div);
+    }
+
+    function closeBlendModal() {
+      document.getElementById("blend-modal").classList.add("hidden");
+      state.blendModalCtx = null;
+    }
+
+    async function saveBlendModal() {
+      if (!state.blendModalCtx) return;
+      const rows = [...document.querySelectorAll("#blend-pairs-container .blend-pair-row")];
+      const pairs = rows
+        .map((el) => ({
+          monomer: el.querySelector(".pair-monomer").value.trim(),
+          amount: el.querySelector(".pair-amount").value.trim()
+        }))
+        .filter((p) => p.monomer);
+
+      const epoxyMonomers = pairs.map((p) => p.monomer).join(", ");
+      const monomerComposition = pairs
+        .map((p) => (p.amount ? `${p.amount} ${p.monomer}` : p.monomer))
+        .join(" / ");
+
+      if (state.blendModalCtx.source === "staging") {
+        const target = state.stagingRows[state.blendModalCtx.index];
+        if (target) {
+          target.epoxyMonomers = epoxyMonomers;
+          target.monomerComposition = monomerComposition;
+          renderStagingTable();
+        }
+      } else {
+        await updateMasterField(state.blendModalCtx.id, "epoxyMonomers", epoxyMonomers);
+        await updateMasterField(state.blendModalCtx.id, "monomerComposition", monomerComposition);
+        if (!state.cloudConnected) renderMasterTable();
+      }
+
+      closeBlendModal();
+      showToast("Updated epoxy monomer blend.");
+    }
+
+    // =========================================================================
+    // 8. RENDER STAGING & MASTER TABLES
+    // =========================================================================
+    async function approveStagingRow(idx) {
+      const row = state.stagingRows[idx];
+      if (!row) return;
+      state.stagingRows.splice(idx, 1);
+      renderStagingTable();
+
+      const record = {
+        id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        paperTitle: String(row.paperTitle || "").trim(),
+        formulationId: String(row.formulationId || "").trim(),
+        epoxyMonomers: String(row.epoxyMonomers || "").trim(),
+        monomerComposition: String(row.monomerComposition || "").trim(),
+        hardenerBlend: String(row.hardenerBlend || "").trim(),
+        mixingRatio: String(row.mixingRatio || "").trim(),
+        substrateType: String(row.substrateType || "").trim(),
+        substrateTreatment: String(row.substrateTreatment || "").trim(),
+        curingCondition: String(row.curingCondition || "").trim(),
+        adhesiveThickness: String(row.adhesiveThickness || "").trim(),
+        testingCondition: String(row.testingCondition || "").trim(),
+        lapShearMPa:
+          row.lapShearMPa === "" || row.lapShearMPa === null || Number.isNaN(Number(row.lapShearMPa))
+            ? ""
+            : Number(row.lapShearMPa),
+        sourceQuote: String(row.sourceQuote || "").trim(),
+        createdAt: Date.now()
+      };
+
+      await addApprovedRecord(record);
+      showToast("Approved and added to Master Data.");
+    }
+
+    async function approveAllStaging() {
+      if (state.stagingRows.length === 0) {
+        showToast("No rows to approve.", "warn");
+        return;
+      }
+      const batch = [...state.stagingRows];
+      state.stagingRows = [];
+      state.expandedStagingQuotes.clear();
+      renderStagingTable();
+
+      for (let i = 0; i < batch.length; i++) {
+        const r = batch[i];
+        await addApprovedRecord({
+          id: `rec_${Date.now() + i}_${Math.random().toString(36).slice(2, 7)}`,
+          paperTitle: String(r.paperTitle || "").trim(),
+          formulationId: String(r.formulationId || "").trim(),
+          epoxyMonomers: String(r.epoxyMonomers || "").trim(),
+          monomerComposition: String(r.monomerComposition || "").trim(),
+          hardenerBlend: String(r.hardenerBlend || "").trim(),
+          mixingRatio: String(r.mixingRatio || "").trim(),
+          substrateType: String(r.substrateType || "").trim(),
+          substrateTreatment: String(r.substrateTreatment || "").trim(),
+          curingCondition: String(r.curingCondition || "").trim(),
+          adhesiveThickness: String(r.adhesiveThickness || "").trim(),
+          testingCondition: String(r.testingCondition || "").trim(),
+          lapShearMPa:
+            r.lapShearMPa === "" || r.lapShearMPa === null || Number.isNaN(Number(r.lapShearMPa))
+              ? ""
+              : Number(r.lapShearMPa),
+          sourceQuote: String(r.sourceQuote || "").trim(),
+          createdAt: Date.now() + i
+        });
+      }
+      showToast(`Approved ${batch.length} row(s) to Master Data.`);
+    }
+
+    function renderStagingTable() {
+      document.getElementById("badge-pending").textContent = String(state.stagingRows.length);
+      const tbody = document.getElementById("staging-tbody");
+
+      if (state.stagingRows.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="14" class="py-10 px-4 text-center text-slate-400">
+              No extracted rows yet. Drop a PDF above and click <strong>Extract Data</strong>, or click <strong>Load Sample Paper</strong>.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = state.stagingRows
+        .map((row, idx) => {
+          const isExpanded = state.expandedStagingQuotes.has(idx);
+          const quote = String(row.sourceQuote || "");
+          return `
+            <tr class="bg-white hover:bg-slate-50/80 transition">
+              <td class="py-2.5 px-3 align-top min-w-[160px] max-w-[190px] sticky left-0 z-10 bg-white border-r border-slate-200">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="paperTitle" class="p-1 font-medium text-slate-800">${esc(row.paperTitle)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[115px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="formulationId" class="p-1 font-mono text-slate-800">${esc(row.formulationId)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[175px] max-w-[215px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="epoxyMonomers" class="p-1 font-medium text-slate-900">${esc(row.epoxyMonomers)}</div>
+                <button type="button" data-blend-stage="${idx}" class="mt-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition cursor-pointer">
+                  Edit Blend
+                </button>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[215px] max-w-[255px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="monomerComposition" class="p-1 text-slate-800">${esc(row.monomerComposition)}</div>
+                ${renderMonomerBadges(row.epoxyMonomers, row.monomerComposition)}
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[155px] max-w-[195px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="hardenerBlend" class="p-1 text-slate-700">${esc(row.hardenerBlend)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[125px] font-mono">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="mixingRatio" class="p-1 text-slate-800">${esc(row.mixingRatio)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[125px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="substrateType" class="p-1 font-medium text-slate-800">${esc(row.substrateType)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[170px] max-w-[210px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="substrateTreatment" class="p-1 text-slate-700">${esc(row.substrateTreatment)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[150px] max-w-[180px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="curingCondition" class="p-1 text-slate-700">${esc(row.curingCondition)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[110px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="adhesiveThickness" class="p-1 text-slate-700">${esc(row.adhesiveThickness)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[175px] max-w-[215px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="testingCondition" class="p-1 text-slate-700">${esc(row.testingCondition)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top whitespace-nowrap font-mono font-bold text-emerald-700 bg-emerald-50/40">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="lapShearMPa" class="p-1">${esc(row.lapShearMPa)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[190px] max-w-[230px]">
+                <div contenteditable="true" data-stage-idx="${idx}" data-field="sourceQuote" class="p-1 italic text-slate-500 ${isExpanded ? "" : "line-clamp-1"}">${esc(quote)}</div>
+                ${
+                  quote.length > 50
+                    ? `<button type="button" data-quote-stage="${idx}" class="text-[11px] font-medium text-blue-600 hover:underline cursor-pointer">${isExpanded ? "Hide" : "Show quote"}</button>`
+                    : ""
+                }
+              </td>
+              <td class="py-2.5 px-3 align-top whitespace-nowrap sticky right-0 z-10 bg-slate-50/95 border-l border-slate-200 text-right">
+                <div class="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-approve-stage="${idx}"
+                    class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    data-delete-stage="${idx}"
+                    title="Delete row"
+                    class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer flex items-center justify-center text-sm"
+                  >
+                    &times;
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      tbody.querySelectorAll("[data-stage-idx]").forEach((el) => {
+        el.addEventListener("blur", () => {
+          const idx = Number(el.getAttribute("data-stage-idx"));
+          const field = el.getAttribute("data-field");
+          if (!state.stagingRows[idx]) return;
+          const val = el.textContent.trim();
+          if (field === "lapShearMPa") {
+            const num = parseFloat(val);
+            state.stagingRows[idx][field] = val === "" || Number.isNaN(num) ? val : num;
+          } else {
+            state.stagingRows[idx][field] = val;
+          }
+        });
+      });
+
+      tbody.querySelectorAll("[data-blend-stage]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openBlendModal({ source: "staging", index: Number(btn.getAttribute("data-blend-stage")) });
+        });
+      });
+
+      tbody.querySelectorAll("[data-approve-stage]").forEach((btn) => {
+        btn.addEventListener("click", () => approveStagingRow(Number(btn.getAttribute("data-approve-stage"))));
+      });
+
+      tbody.querySelectorAll("[data-delete-stage]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.stagingRows.splice(Number(btn.getAttribute("data-delete-stage")), 1);
+          renderStagingTable();
+        });
+      });
+
+      tbody.querySelectorAll("[data-quote-stage]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.getAttribute("data-quote-stage"));
+          if (state.expandedStagingQuotes.has(idx)) state.expandedStagingQuotes.delete(idx);
+          else state.expandedStagingQuotes.add(idx);
+          renderStagingTable();
+        });
+      });
+    }
+
+    function renderMasterTable() {
+      const total = state.masterRows.length;
+      document.getElementById("badge-master").textContent = String(total);
+      document.getElementById("kpi-approved").textContent = String(total);
+
+      const uniquePapers = new Set(
+        state.masterRows.map((r) => String(r.paperTitle || "").trim().toLowerCase()).filter(Boolean)
+      ).size;
+      document.getElementById("kpi-papers").textContent = String(uniquePapers);
+
+      const uniqueMonomers = new Set();
+      state.masterRows.forEach((r) => {
+        String(r.epoxyMonomers || "")
+          .split(/[,;/]+/)
+          .map((m) => m.trim().toUpperCase())
+          .filter(Boolean)
+          .forEach((m) => uniqueMonomers.add(m));
+      });
+      document.getElementById("kpi-monomers").textContent = String(uniqueMonomers.size);
+
+      const mpas = state.masterRows
+        .map((r) => Number(r.lapShearMPa))
+        .filter((n) => !Number.isNaN(n) && n > 0);
+      document.getElementById("kpi-mean-mpa").textContent =
+        mpas.length > 0 ? (mpas.reduce((a, b) => a + b, 0) / mpas.length).toFixed(2) : "—";
+
+      const q = state.masterSearch.trim().toLowerCase();
+      const filtered = q
+        ? state.masterRows.filter((r) =>
+            [
+              r.paperTitle,
+              r.formulationId,
+              r.epoxyMonomers,
+              r.monomerComposition,
+              r.hardenerBlend,
+              r.substrateType,
+              r.substrateTreatment,
+              r.curingCondition,
+              r.testingCondition
+            ].some((v) => String(v || "").toLowerCase().includes(q))
+          )
+        : state.masterRows;
+
+      const tbody = document.getElementById("master-tbody");
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="14" class="py-10 px-4 text-center text-slate-400">
+              ${total === 0 ? "No verified records yet. Upload a paper in Tab 1 and approve rows to build your master dataset." : "No matching records found."}
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((row) => {
+          const isExpanded = state.expandedMasterQuotes.has(row.id);
+          const quote = String(row.sourceQuote || "");
+          return `
+            <tr class="bg-white hover:bg-slate-50/70 transition">
+              <td class="py-2.5 px-3 align-top min-w-[160px] max-w-[190px] sticky left-0 z-10 bg-white border-r border-slate-200">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="paperTitle" class="p-1 font-medium text-slate-800">${esc(row.paperTitle)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[115px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="formulationId" class="p-1 font-mono text-slate-800">${esc(row.formulationId)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[175px] max-w-[215px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="epoxyMonomers" class="p-1 font-medium text-slate-900">${esc(row.epoxyMonomers)}</div>
+                <button type="button" data-blend-master="${esc(row.id)}" class="mt-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition cursor-pointer">
+                  Edit Blend
+                </button>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[215px] max-w-[255px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="monomerComposition" class="p-1 text-slate-800">${esc(row.monomerComposition)}</div>
+                ${renderMonomerBadges(row.epoxyMonomers, row.monomerComposition)}
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[155px] max-w-[195px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="hardenerBlend" class="p-1 text-slate-700">${esc(row.hardenerBlend)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[125px] font-mono">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="mixingRatio" class="p-1 text-slate-800">${esc(row.mixingRatio)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[125px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="substrateType" class="p-1 font-medium text-slate-800">${esc(row.substrateType)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[170px] max-w-[210px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="substrateTreatment" class="p-1 text-slate-700">${esc(row.substrateTreatment)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[150px] max-w-[180px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="curingCondition" class="p-1 text-slate-700">${esc(row.curingCondition)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[110px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="adhesiveThickness" class="p-1 text-slate-700">${esc(row.adhesiveThickness)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[175px] max-w-[215px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="testingCondition" class="p-1 text-slate-700">${esc(row.testingCondition)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top whitespace-nowrap font-mono font-bold text-emerald-700 bg-emerald-50/40">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="lapShearMPa" class="p-1">${esc(row.lapShearMPa)}</div>
+              </td>
+              <td class="py-2.5 px-3 align-top min-w-[190px] max-w-[230px]">
+                <div contenteditable="true" data-master-id="${esc(row.id)}" data-field="sourceQuote" class="p-1 italic text-slate-500 ${isExpanded ? "" : "line-clamp-1"}">${esc(quote)}</div>
+                ${
+                  quote.length > 50
+                    ? `<button type="button" data-quote-master="${esc(row.id)}" class="text-[11px] font-medium text-blue-600 hover:underline cursor-pointer">${isExpanded ? "Hide" : "Show quote"}</button>`
+                    : ""
+                }
+              </td>
+              <td class="py-2.5 px-3 align-top whitespace-nowrap sticky right-0 z-10 bg-slate-50/95 border-l border-slate-200 text-right">
+                <button
+                  type="button"
+                  data-delete-master="${esc(row.id)}"
+                  title="Remove record"
+                  class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer inline-flex items-center justify-center text-sm"
+                >
+                  &times;
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      tbody.querySelectorAll("[data-master-id]").forEach((el) => {
+        el.addEventListener("blur", async () => {
+          const id = el.getAttribute("data-master-id");
+          const field = el.getAttribute("data-field");
+          const raw = el.textContent.trim();
+          const val = field === "lapShearMPa" && raw !== "" && !Number.isNaN(Number(raw)) ? Number(raw) : raw;
+          await updateMasterField(id, field, val);
+        });
+      });
+
+      tbody.querySelectorAll("[data-blend-master]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openBlendModal({ source: "master", id: btn.getAttribute("data-blend-master") });
+        });
+      });
+
+      tbody.querySelectorAll("[data-delete-master]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await deleteMasterRow(btn.getAttribute("data-delete-master"));
+          showToast("Removed record from Master Data.");
+        });
+      });
+
+      tbody.querySelectorAll("[data-quote-master]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-quote-master");
+          if (state.expandedMasterQuotes.has(id)) state.expandedMasterQuotes.delete(id);
+          else state.expandedMasterQuotes.add(id);
+          renderMasterTable();
+        });
+      });
+    }
+
+    // =========================================================================
+    // 9. CSV EXPORT & IMPORT
+    // =========================================================================
+    const CSV_COLUMNS = [
+      "paperTitle",
+      "formulationId",
+      "epoxyMonomers",
+      "monomerComposition",
+      "hardenerBlend",
+      "mixingRatio",
+      "substrateType",
+      "substrateTreatment",
+      "curingCondition",
+      "adhesiveThickness",
+      "testingCondition",
+      "lapShearMPa",
+      "sourceQuote"
+    ];
+
+    function exportMasterCsv() {
+      if (state.masterRows.length === 0) {
+        showToast("No verified records to export yet.", "warn");
+        return;
+      }
+      const escCsv = (v) => {
+        const s = String(v ?? "");
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const csv = [
+        CSV_COLUMNS.join(","),
+        ...state.masterRows.map((r) => CSV_COLUMNS.map((c) => escCsv(r[c])).join(","))
+      ].join("\n");
+
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `epoxy_adhesive_master_data_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${state.masterRows.length} verified record(s) to CSV.`);
+    }
+
+    function parseCsvLine(line) {
+      const cells = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"' && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else {
+          if (ch === '"') inQuotes = true;
+          else if (ch === ",") {
+            cells.push(cur);
+            cur = "";
+          } else cur += ch;
+        }
+      }
+      cells.push(cur);
+      return cells;
+    }
+
+    async function importMasterCsv(file) {
+      const text = (await file.text()).replace(/^\uFEFF/, "");
+      const lines = text.split(/\r?\n/).filter((l) => l.trim());
+      if (lines.length < 2) {
+        showToast("CSV file has no data rows.", "warn");
+        return;
+      }
+      const headers = parseCsvLine(lines[0]).map((h) => h.trim());
+      let imported = 0;
+
+      for (let i = 1; i < lines.length; i++) {
+        const vals = parseCsvLine(lines[i]);
+        const rec = {
+          id: `csv_${Date.now() + i}_${Math.random().toString(36).slice(2, 6)}`,
+          paperTitle: "",
+          formulationId: "",
+          epoxyMonomers: "",
+          monomerComposition: "",
+          hardenerBlend: "",
+          mixingRatio: "",
+          substrateType: "",
+          substrateTreatment: "",
+          curingCondition: "",
+          adhesiveThickness: "",
+          testingCondition: "",
+          lapShearMPa: "",
+          sourceQuote: "",
+          createdAt: Date.now() + i
+        };
+
+        headers.forEach((h, idx) => {
+          if (CSV_COLUMNS.includes(h)) {
+            const v = (vals[idx] ?? "").trim();
+            rec[h] = h === "lapShearMPa" && v !== "" && !Number.isNaN(Number(v)) ? Number(v) : v;
+          }
+        });
+
+        if (rec.paperTitle || rec.formulationId || rec.lapShearMPa !== "") {
+          await addApprovedRecord(rec);
+          imported++;
+        }
+      }
+      showToast(`Imported ${imported} record(s) into Master Data.`);
+    }
+
+    // =========================================================================
+    // 10. TAB SWITCHING & EVENT LISTENERS
+    // =========================================================================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const isUpload = tab === "upload";
+      document.getElementById("panel-upload").classList.toggle("hidden", !isUpload);
+      document.getElementById("panel-master").classList.toggle("hidden", isUpload);
+
+      const uploadBtn = document.getElementById("tab-btn-upload");
+      const masterBtn = document.getElementById("tab-btn-master");
+
+      if (isUpload) {
+        uploadBtn.className =
+          "px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer bg-blue-600 text-white shadow-2xs flex items-center gap-2";
+        masterBtn.className =
+          "px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900 flex items-center gap-2";
+      } else {
+        masterBtn.className =
+          "px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer bg-blue-600 text-white shadow-2xs flex items-center gap-2";
+        uploadBtn.className =
+          "px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900 flex items-center gap-2";
+        renderMasterTable();
+      }
+    }
+
+    async function initApp() {
+      hydrateApiKeyFromUrlOrStorage();
+      loadLocalMasterRows();
+
+      const keyInput = document.getElementById("geminiApiKeyInput");
+      keyInput.value = state.apiKey;
+      updateApiStatusPill();
+
+      keyInput.addEventListener("input", () => {
+        state.apiKey = keyInput.value.trim();
+        state.apiVerified = false;
+        safeSet(STORAGE_KEYS.API_KEY, state.apiKey);
+        updateApiStatusPill();
+      });
+
+      document.getElementById("toggle-api-key-btn").addEventListener("click", (e) => {
+        const isPass = keyInput.type === "password";
+        keyInput.type = isPass ? "text" : "password";
+        e.target.textContent = isPass ? "Hide" : "Show";
+      });
+
+      document.getElementById("test-api-key-btn").addEventListener("click", handleTestApi);
+
+      // Multi-tab live sync listener
+      if (broadcastChannel) {
+        broadcastChannel.onmessage = (ev) => {
+          if (ev?.data?.type === "MASTER_SYNC" && !state.cloudConnected) {
+            loadLocalMasterRows();
+            renderMasterTable();
+          }
+        };
+      }
+
+      // Optional auto-connect to Firebase Sync Room if previously configured
+      if (state.firebaseCfgRaw) {
+        await connectFirestoreSync(state.firebaseCfgRaw, state.roomId, true);
+      }
+      updateSyncStatusBadge();
+
+      // Tab buttons
+      document.getElementById("tab-btn-upload").addEventListener("click", () => switchTab("upload"));
+      document.getElementById("tab-btn-master").addEventListener("click", () => switchTab("master"));
+
+      // Dropzone & PDF selection
+      const dropzone = document.getElementById("pdf-dropzone");
+      const fileInput = document.getElementById("pdf-file-input");
+
+      const setSelectedFile = (file) => {
+        if (!file) return;
+        state.selectedFile = file;
+        document.getElementById("selected-file-label").textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      };
+
+      dropzone.addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", (e) => setSelectedFile(e.target.files?.[0]));
+      dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropzone.classList.add("border-blue-500", "bg-blue-50/40");
+      });
+      dropzone.addEventListener("dragleave", () => {
+        dropzone.classList.remove("border-blue-500", "bg-blue-50/40");
+      });
+      dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("border-blue-500", "bg-blue-50/40");
+        setSelectedFile(e.dataTransfer?.files?.[0]);
+      });
+
+      // Sample Paper & Extract
+      document.getElementById("load-sample-btn").addEventListener("click", () => {
+        state.selectedFile = null;
+        document.getElementById("selected-file-label").textContent = `Loaded sample: ${SAMPLE_PAPER.filename}`;
+        state.stagingRows = SAMPLE_PAPER.records.map((r) => ({ ...r }));
+        state.expandedStagingQuotes.clear();
+        renderStagingTable();
+        showToast("Sample paper loaded. Edit cells or click Approve.");
+      });
+
+      document.getElementById("extract-btn").addEventListener("click", handleExtractData);
+
+      // Staging Table Actions
+      document.getElementById("staging-add-row-btn").addEventListener("click", () => {
+        state.stagingRows.push({
+          paperTitle: state.selectedFile ? state.selectedFile.name.replace(/\.pdf$/i, "") : "Manual Entry",
+          formulationId: `Formulation-${state.stagingRows.length + 1}`,
+          epoxyMonomers: "",
+          monomerComposition: "",
+          hardenerBlend: "",
+          mixingRatio: "r = 1.0",
+          substrateType: "Steel",
+          substrateTreatment: "",
+          curingCondition: "",
+          adhesiveThickness: "0.10 mm",
+          testingCondition: "ASTM D1002, 1.3 mm/min, RT",
+          lapShearMPa: "",
+          sourceQuote: ""
+        });
+        renderStagingTable();
+      });
+
+      document.getElementById("approve-all-btn").addEventListener("click", approveAllStaging);
+
+      document.getElementById("staging-clear-btn").addEventListener("click", () => {
+        state.selectedFile = null;
+        state.stagingRows = [];
+        state.expandedStagingQuotes.clear();
+        fileInput.value = "";
+        document.getElementById("selected-file-label").textContent = "1 Row = 1 Lap Shear Strength (MPa) value";
+        renderStagingTable();
+        showToast("Staging table cleared.");
+      });
+
+      // Blend Modal Controls
+      document.getElementById("blend-add-pair-btn").addEventListener("click", () => addBlendPairRow("", ""));
+      document.getElementById("blend-modal-close").addEventListener("click", closeBlendModal);
+      document.getElementById("blend-modal-cancel").addEventListener("click", closeBlendModal);
+      document.getElementById("blend-modal-save").addEventListener("click", saveBlendModal);
+
+      // Master Table Controls
+      document.getElementById("master-search-input").addEventListener("input", (e) => {
+        state.masterSearch = e.target.value;
+        renderMasterTable();
+      });
+      document.getElementById("export-csv-btn").addEventListener("click", exportMasterCsv);
+      document.getElementById("import-csv-input").addEventListener("change", (e) => {
+        const f = e.target.files?.[0];
+        if (f) importMasterCsv(f);
+        e.target.value = "";
+      });
+
+      // Sync Room Modal Controls
+      const syncModal = document.getElementById("sync-modal");
+      document.getElementById("open-sync-modal-btn").addEventListener("click", () => {
+        document.getElementById("sync-room-id-input").value = state.roomId;
+        document.getElementById("sync-firebase-input").value = state.firebaseCfgRaw;
+        syncModal.classList.remove("hidden");
+      });
+      document.getElementById("sync-modal-close").addEventListener("click", () => syncModal.classList.add("hidden"));
+      document.getElementById("connect-sync-btn").addEventListener("click", async () => {
+        const cfg = document.getElementById("sync-firebase-input").value;
+        const room = document.getElementById("sync-room-id-input").value;
+        if (await connectFirestoreSync(cfg, room, false)) {
+          syncModal.classList.add("hidden");
+        }
+      });
+      document.getElementById("disconnect-sync-btn").addEventListener("click", async () => {
+        await disconnectFirestoreSync();
+        syncModal.classList.add("hidden");
+      });
+      document.getElementById("copy-share-link-btn").addEventListener("click", () => {
+        const url = new URL(window.location.href);
+        url.search = "";
+        const shareStr = url.toString();
+        const ta = document.createElement("textarea");
+        ta.value = shareStr;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        showToast("Copied GitHub Pages app URL to clipboard.");
+      });
+
+      renderStagingTable();
+      renderMasterTable();
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
