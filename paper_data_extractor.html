@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paper Data Extractor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .dropzone-active {
+      border-color: #10b981 !important;
+      background-color: #ecfdf5 !important;
+    }
+    [contenteditable="true"]:focus {
+      outline: 2px solid #10b981;
+      outline-offset: 2px;
+      border-radius: 6px;
+      background-color: #ffffff;
+    }
+  </style>
+</head>
+<body class="bg-[#F8FAFC] text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Simple Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Paper Data Extractor</h1>
+        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+          Upload a PDF paper to extract formulation &amp; test data, verify rows, and export.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <span id="master-counter-badge" class="text-xs font-mono px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+          Master Log: 0 rows
+        </span>
+        <button
+          id="header-reset-btn"
+          type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition shadow-sm cursor-pointer"
+        >
+          + Upload Another Paper
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Non-blocking Status / Alert Banner -->
+  <div id="toast-banner" class="hidden max-w-6xl w-full mx-auto px-4 sm:px-6 pt-4">
+    <div id="toast-box" class="px-4 py-3 rounded-xl border text-xs sm:text-sm flex items-center justify-between gap-3 bg-emerald-50 border-emerald-200 text-emerald-800">
+      <span id="toast-text">Ready.</span>
+      <button id="toast-close" type="button" class="text-xs font-semibold opacity-75 hover:opacity-100 cursor-pointer">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- Main Single-Column Focused Container -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- STEP 1: Upload Zone -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">1</span>
+          <h2 class="text-sm sm:text-base font-semibold text-slate-900">Upload Research Paper (PDF)</h2>
+        </div>
+        <button
+          id="load-sample-btn"
+          type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+        >
+          Load Sample Paper
+        </button>
+      </div>
+
+      <!-- Drag & Drop File Picker -->
+      <div
+        id="dropzone"
+        tabindex="0"
+        role="button"
+        aria-label="Upload PDF research paper"
+        class="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-xl p-6 sm:p-8 text-center transition bg-slate-50/60 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+      >
+        <input id="pdf-input" type="file" accept=".pdf,application/pdf" class="hidden" />
+        <div class="mx-auto w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 mb-3">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+        </div>
+        <p id="dropzone-title" class="text-sm font-medium text-slate-800">
+          Drag &amp; drop a PDF paper here, or <span class="text-emerald-600 underline">choose file</span>
+        </p>
+        <p id="dropzone-subtitle" class="text-xs text-slate-500 mt-1">
+          Accepts single .pdf research paper • Extracts monomers, hardeners, ratio, curing, substrate &amp; strength
+        </p>
+      </div>
+
+      <!-- Primary Extract Button & Progress Indicator -->
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div id="selected-file-pill" class="text-xs text-slate-500 font-mono">
+          No file selected
+        </div>
+        <button
+          id="extract-btn"
+          type="button"
+          class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 disabled:cursor-not-allowed text-white transition shadow-sm flex items-center gap-2 cursor-pointer"
+        >
+          <svg id="extract-spinner" class="hidden w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+          </svg>
+          <span id="extract-btn-label">Extract Data</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 2 & 3: Review & Verify Table + Export & Next Upload -->
+    <section id="results-section" class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">2</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold text-slate-900">Review &amp; Verify Extracted Rows</h2>
+            <p id="current-paper-label" class="text-xs text-slate-500 mt-0.5">
+              Click any cell to edit inline • Toggle Verify once cross-checked against the source quote
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <button
+            id="verify-all-btn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition cursor-pointer"
+          >
+            Verify All
+          </button>
+          <button
+            id="add-row-btn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+          >
+            + Add Row
+          </button>
+        </div>
+      </div>
+
+      <!-- Editable & Verifiable Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left border-collapse min-w-[960px]">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <th class="py-3 px-3">Status</th>
+              <th class="py-3 px-3">Paper Title</th>
+              <th class="py-3 px-3">Epoxy Monomers</th>
+              <th class="py-3 px-3">Hardener</th>
+              <th class="py-3 px-3">Ratio (r)</th>
+              <th class="py-3 px-3">Cure Schedule</th>
+              <th class="py-3 px-3">Substrate</th>
+              <th class="py-3 px-3">Strength (MPa)</th>
+              <th class="py-3 px-3">Source Quote</th>
+              <th class="py-3 px-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="records-tbody" class="divide-y divide-slate-200 text-xs text-slate-800">
+            <!-- Rows injected via JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- STEP 3: Export & Next Upload Footer -->
+      <div class="mt-5 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button
+            id="download-csv-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
+          >
+            Download CSV
+          </button>
+          <button
+            id="append-master-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition cursor-pointer"
+          >
+            Append to Session Log
+          </button>
+          <button
+            id="download-master-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition cursor-pointer"
+          >
+            Download Master CSV (<span id="master-btn-count">0</span>)
+          </button>
+          <button
+            id="clear-master-btn"
+            type="button"
+            class="px-2.5 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-rose-600 transition cursor-pointer"
+            title="Clear accumulated master session log"
+          >
+            Clear Log
+          </button>
+        </div>
+
+        <button
+          id="footer-next-btn"
+          type="button"
+          class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm cursor-pointer"
+        >
+          Upload Another Paper →
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & SAMPLE DATA
+    // =========================================================================
+    const SAMPLE_PAPERS = [
+      {
+        filename: 'Cardanol_Isosorbide_Epoxy_Adhesive_2025.pdf',
+        records: [
+          {
+            paper_title: 'Bio-Based Cardanol and Isosorbide Epoxy Structural Adhesives',
+            epoxy_monomers: '0.40 DGEBA + 0.20 ISDGE + 0.40 Cardanol Oil',
+            hardener: 'IPDA / Jeffamine D-230 (0.50 / 0.50)',
+            stoichiometric_ratio: '1.2',
+            cure_schedule: '90 °C / 12 h + 120 °C / 1 h',
+            substrate: 'Steel',
+            lap_shear_strength_mpa: 23.84,
+            source_quote: 'Blend B4 (40 wt% DGEBA, 20 wt% ISDGE, 40 wt% epoxidized cardanol oil) cured with 50:50 IPDA/Jeffamine D-230 at r = 1.2 achieved 23.84 MPa on steel.',
+            verified: false
+          },
+          {
+            paper_title: 'Bio-Based Cardanol and Isosorbide Epoxy Structural Adhesives',
+            epoxy_monomers: '0.50 DGEBA + 0.50 ISDGE',
+            hardener: 'IPDA / Jeffamine D-230 (0.75 / 0.25)',
+            stoichiometric_ratio: '1.0',
+            cure_schedule: '90 °C / 12 h + 120 °C / 1 h',
+            substrate: 'Aluminum',
+            lap_shear_strength_mpa: 19.40,
+            source_quote: 'Equimolar DGEBA/ISDGE systems crosslinked with IPDA/Jeffamine (0.75/0.25, r = 1.0) exhibited a single-lap shear strength of 19.40 MPa.',
+            verified: false
+          }
+        ]
+      },
+      {
+        filename: 'TGDDM_Jeffamine_Toughened_Joints_2024.pdf',
+        records: [
+          {
+            paper_title: 'Polyetheramine-Toughened Multifunctional Epoxy Lap-Shear Joints',
+            epoxy_monomers: '0.40 TGDDM + 0.40 Cardanol Oil + 0.20 GDGE',
+            hardener: 'Jeffamine D-230 (1.00)',
+            stoichiometric_ratio: '0.8',
+            cure_schedule: '90 °C / 12 h',
+            substrate: 'Steel',
+            lap_shear_strength_mpa: 25.04,
+            source_quote: 'Ternary TGDDM/cardanol/GDGE (0.4/0.4/0.2) cured solely with Jeffamine D-230 at r = 0.8 reached 25.04 MPa on grit-blasted steel.',
+            verified: false
+          },
+          {
+            paper_title: 'Polyetheramine-Toughened Multifunctional Epoxy Lap-Shear Joints',
+            epoxy_monomers: '0.20 DGEBF + 0.80 GDGE',
+            hardener: 'IPDA / Jeffamine D-230 (0.50 / 0.50)',
+            stoichiometric_ratio: '0.8',
+            cure_schedule: '90 °C / 12 h + 120 °C / 1 h',
+            substrate: 'CFRP',
+            lap_shear_strength_mpa: 24.36,
+            source_quote: 'Low-viscosity DGEBF/GDGE (20:80) with balanced IPDA/Jeffamine D-230 (0.5/0.5, r = 0.8) delivered 24.36 MPa lap-shear strength.',
+            verified: false
+          }
+        ]
+      }
+    ];
+
+    let state = {
+      selectedFile: null,
+      activeSampleIndex: 0,
+      isExtracting: false,
+      currentFilename: '',
+      records: [],
+      masterRecords: [],
+      expandedQuotes: new Set()
+    };
+
+    // =========================================================================
+    // 2. NOTIFICATIONS & FILE HANDLING
+    // =========================================================================
+    function showToast(message, variant = 'success') {
+      const banner = document.getElementById('toast-banner');
+      const box = document.getElementById('toast-box');
+      const text = document.getElementById('toast-text');
+      text.textContent = message;
+
+      if (variant === 'warn') {
+        box.className = 'px-4 py-3 rounded-xl border text-xs sm:text-sm flex items-center justify-between gap-3 bg-amber-50 border-amber-200 text-amber-800';
+      } else if (variant === 'error') {
+        box.className = 'px-4 py-3 rounded-xl border text-xs sm:text-sm flex items-center justify-between gap-3 bg-rose-50 border-rose-200 text-rose-800';
+      } else {
+        box.className = 'px-4 py-3 rounded-xl border text-xs sm:text-sm flex items-center justify-between gap-3 bg-emerald-50 border-emerald-200 text-emerald-800';
+      }
+      banner.classList.remove('hidden');
+    }
+
+    function setSelectedFile(file) {
+      if (!file) return;
+      if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+        showToast('Please select a valid .pdf file.', 'warn');
+        return;
+      }
+      state.selectedFile = file;
+      state.currentFilename = file.name;
+      document.getElementById('dropzone-title').textContent = file.name;
+      document.getElementById('dropzone-subtitle').textContent =
+        `${(file.size / 1024).toFixed(1)} KB • Ready to extract`;
+      document.getElementById('selected-file-pill').textContent = `Selected: ${file.name}`;
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          const base64 = result.includes(',') ? result.split(',')[1] : result;
+          resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // =========================================================================
+    // 3. GEMINI API STRUCTURED PDF EXTRACTION (WITH EXPONENTIAL BACKOFF)
+    // =========================================================================
+    async function extractWithGemini(base64Pdf) {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const prompt = [
+        "Extract all adhesive / polymer formulation and mechanical test records from this research paper PDF.",
+        "Rules:",
+        "- Create one item per distinct formulation or test condition reported.",
+        "- Do not invent or calculate missing values; use empty string or null if not reported.",
+        "- Include a short verbatim source_quote from the text or table supporting each row."
+      ].join("\n");
+
+      const payload = {
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: "application/pdf",
+                  data: base64Pdf
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                paper_title: { type: "STRING" },
+                epoxy_monomers: { type: "STRING" },
+                hardener: { type: "STRING" },
+                stoichiometric_ratio: { type: "STRING" },
+                cure_schedule: { type: "STRING" },
+                substrate: { type: "STRING" },
+                lap_shear_strength_mpa: { type: "NUMBER" },
+                source_quote: { type: "STRING" }
+              },
+              propertyOrdering: [
+                "paper_title",
+                "epoxy_monomers",
+                "hardener",
+                "stoichiometric_ratio",
+                "cure_schedule",
+                "substrate",
+                "lap_shear_strength_mpa",
+                "source_quote"
+              ]
+            }
+          }
+        }
+      };
+
+      const maxRetries = 4;
+      let delay = 1000;
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+              await new Promise(r => setTimeout(r, delay));
+              delay *= 2;
+              continue;
+            }
+            throw new Error(`API returned HTTP ${response.status}`);
+          }
+
+          const result = await response.json();
+          const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) {
+            throw new Error('Empty structured response from model.');
+          }
+          const parsed = JSON.parse(rawText);
+          if (!Array.isArray(parsed)) {
+            throw new Error('Expected JSON array of records.');
+          }
+          return parsed.map(item => ({
+            paper_title: item.paper_title || state.currentFilename || 'Untitled Paper',
+            epoxy_monomers: item.epoxy_monomers || '',
+            hardener: item.hardener || '',
+            stoichiometric_ratio: item.stoichiometric_ratio || '',
+            cure_schedule: item.cure_schedule || '',
+            substrate: item.substrate || '',
+            lap_shear_strength_mpa: item.lap_shear_strength_mpa ?? '',
+            source_quote: item.source_quote || '',
+            verified: false
+          }));
+        } catch (err) {
+          if (attempt < maxRetries) {
+            await new Promise(r => setTimeout(r, delay));
+            delay *= 2;
+            continue;
+          }
+          throw err;
+        }
+      }
+    }
+
+    async function handleExtractClick() {
+      if (state.isExtracting) return;
+
+      if (!state.selectedFile) {
+        showToast('Please upload a PDF file first (or click "Load Sample Paper").', 'warn');
+        return;
+      }
+
+      state.isExtracting = true;
+      const btn = document.getElementById('extract-btn');
+      const spinner = document.getElementById('extract-spinner');
+      const label = document.getElementById('extract-btn-label');
+      btn.disabled = true;
+      spinner.classList.remove('hidden');
+      label.textContent = 'Extracting...';
+
+      try {
+        const base64Pdf = await fileToBase64(state.selectedFile);
+        const rows = await extractWithGemini(base64Pdf);
+        state.records = rows;
+        state.expandedQuotes.clear();
+        document.getElementById('current-paper-label').textContent =
+          `Source: ${state.selectedFile.name} • ${rows.length} row(s) extracted`;
+        renderTable();
+        showToast(`Extracted ${rows.length} record(s) from "${state.selectedFile.name}". Review and verify below.`);
+      } catch (err) {
+        showToast(`Extraction failed: ${err.message}. You can also test immediately using "Load Sample Paper".`, 'error');
+      } finally {
+        state.isExtracting = false;
+        btn.disabled = false;
+        spinner.classList.add('hidden');
+        label.textContent = 'Extract Data';
+      }
+    }
+
+    function loadSamplePaper() {
+      const sample = SAMPLE_PAPERS[state.activeSampleIndex % SAMPLE_PAPERS.length];
+      state.activeSampleIndex += 1;
+      state.selectedFile = null;
+      state.currentFilename = sample.filename;
+      state.records = structuredClone(sample.records);
+      state.expandedQuotes.clear();
+
+      document.getElementById('dropzone-title').textContent = sample.filename;
+      document.getElementById('dropzone-subtitle').textContent = 'Sample paper loaded • Ready for review & verification';
+      document.getElementById('selected-file-pill').textContent = `Loaded Sample: ${sample.filename}`;
+      document.getElementById('current-paper-label').textContent =
+        `Source: ${sample.filename} • ${state.records.length} row(s) extracted`;
+
+      renderTable();
+      showToast(`Loaded sample data from "${sample.filename}". Click cells to edit or toggle Verify.`);
+    }
+
+    // =========================================================================
+    // 4. TABLE RENDERING & INLINE EDITING
+    // =========================================================================
+    function renderTable() {
+      const tbody = document.getElementById('records-tbody');
+
+      if (state.records.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="10" class="py-10 px-4 text-center text-slate-400">
+              No extracted rows yet. Upload a PDF paper above and click <strong>Extract Data</strong> (or click <strong>Load Sample Paper</strong>).
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = state.records.map((row, idx) => {
+        const isExpanded = state.expandedQuotes.has(idx);
+        const verifyBtnClass = row.verified
+          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+          : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200';
+
+        return `
+          <tr class="${row.verified ? 'bg-emerald-50/35' : 'bg-white hover:bg-slate-50/80'} transition">
+            <td class="py-3 px-3 align-top whitespace-nowrap">
+              <button
+                type="button"
+                data-toggle-verify="${idx}"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${verifyBtnClass}"
+              >
+                <span class="w-2 h-2 rounded-full ${row.verified ? 'bg-emerald-600' : 'bg-amber-500'}"></span>
+                ${row.verified ? 'Verified' : 'Pending'}
+              </button>
+            </td>
+            <td class="py-3 px-3 align-top max-w-[160px]">
+              <div contenteditable="true" data-row="${idx}" data-field="paper_title" class="p-1 text-slate-800 font-medium">${escapeHtml(row.paper_title)}</div>
+            </td>
+            <td class="py-3 px-3 align-top max-w-[170px]">
+              <div contenteditable="true" data-row="${idx}" data-field="epoxy_monomers" class="p-1 text-slate-800">${escapeHtml(row.epoxy_monomers)}</div>
+            </td>
+            <td class="py-3 px-3 align-top max-w-[150px]">
+              <div contenteditable="true" data-row="${idx}" data-field="hardener" class="p-1 text-slate-700">${escapeHtml(row.hardener)}</div>
+            </td>
+            <td class="py-3 px-3 align-top whitespace-nowrap font-mono">
+              <div contenteditable="true" data-row="${idx}" data-field="stoichiometric_ratio" class="p-1 text-slate-800">${escapeHtml(row.stoichiometric_ratio)}</div>
+            </td>
+            <td class="py-3 px-3 align-top max-w-[140px]">
+              <div contenteditable="true" data-row="${idx}" data-field="cure_schedule" class="p-1 text-slate-700">${escapeHtml(row.cure_schedule)}</div>
+            </td>
+            <td class="py-3 px-3 align-top whitespace-nowrap">
+              <div contenteditable="true" data-row="${idx}" data-field="substrate" class="p-1 text-slate-800">${escapeHtml(row.substrate)}</div>
+            </td>
+            <td class="py-3 px-3 align-top whitespace-nowrap font-mono font-semibold text-slate-900">
+              <div contenteditable="true" data-row="${idx}" data-field="lap_shear_strength_mpa" class="p-1">${escapeHtml(row.lap_shear_strength_mpa)}</div>
+            </td>
+            <td class="py-3 px-3 align-top max-w-[230px]">
+              <div
+                contenteditable="true"
+                data-row="${idx}"
+                data-field="source_quote"
+                title="${escapeHtml(row.source_quote)}"
+                class="p-1 italic text-slate-600 ${isExpanded ? '' : 'line-clamp-2'}"
+              >${escapeHtml(row.source_quote)}</div>
+              ${String(row.source_quote || '').length > 75 ? `
+                <button type="button" data-expand-quote="${idx}" class="text-[11px] font-medium text-emerald-700 hover:underline mt-0.5 cursor-pointer">
+                  ${isExpanded ? 'Collapse quote' : 'Expand quote'}
+                </button>
+              ` : ''}
+            </td>
+            <td class="py-3 px-3 align-top text-right whitespace-nowrap">
+              <button
+                type="button"
+                data-delete-row="${idx}"
+                class="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                title="Delete row"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // Inline cell edit listeners
+      tbody.querySelectorAll('[contenteditable="true"]').forEach(cell => {
+        cell.addEventListener('blur', () => {
+          const rowIdx = Number(cell.getAttribute('data-row'));
+          const field = cell.getAttribute('data-field');
+          if (!state.records[rowIdx]) return;
+          const rawVal = cell.textContent.trim();
+          if (field === 'lap_shear_strength_mpa') {
+            const num = parseFloat(rawVal);
+            state.records[rowIdx][field] = Number.isNaN(num) ? rawVal : num;
+          } else {
+            state.records[rowIdx][field] = rawVal;
+          }
+        });
+      });
+
+      // Verify badge toggle
+      tbody.querySelectorAll('[data-toggle-verify]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-toggle-verify'));
+          if (!state.records[idx]) return;
+          state.records[idx].verified = !state.records[idx].verified;
+          renderTable();
+        });
+      });
+
+      // Expand/collapse quote
+      tbody.querySelectorAll('[data-expand-quote]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-expand-quote'));
+          if (state.expandedQuotes.has(idx)) {
+            state.expandedQuotes.delete(idx);
+          } else {
+            state.expandedQuotes.add(idx);
+          }
+          renderTable();
+        });
+      });
+
+      // Delete row
+      tbody.querySelectorAll('[data-delete-row]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-delete-row'));
+          state.records.splice(idx, 1);
+          state.expandedQuotes.clear();
+          renderTable();
+          showToast('Row removed.');
+        });
+      });
+    }
+
+    // =========================================================================
+    // 5. EXPORT, SESSION LOG & RESET FOR NEXT COLLABORATOR
+    // =========================================================================
+    function updateMasterCounters() {
+      const count = state.masterRecords.length;
+      document.getElementById('master-counter-badge').textContent = `Master Log: ${count} row${count === 1 ? '' : 's'}`;
+      document.getElementById('master-btn-count').textContent = String(count);
+    }
+
+    function rowsToCsv(rows) {
+      const headers = [
+        'paper_title',
+        'epoxy_monomers',
+        'hardener',
+        'stoichiometric_ratio',
+        'cure_schedule',
+        'substrate',
+        'lap_shear_strength_mpa',
+        'source_quote',
+        'verified'
+      ];
+      const lines = [
+        headers.join(','),
+        ...rows.map(r =>
+          headers
+            .map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`)
+            .join(',')
+        )
+      ];
+      return lines.join('\n');
+    }
+
+    function downloadCsvFile(rows, filename) {
+      if (!rows || rows.length === 0) {
+        showToast('No rows available to export.', 'warn');
+        return;
+      }
+      const csv = rowsToCsv(rows);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function resetForNextUpload() {
+      // Automatically preserve any verified rows not yet in master log so collaborator work is never lost
+      const verifiedUnsaved = state.records.filter(r => r.verified && !r._appendedToMaster);
+      if (verifiedUnsaved.length > 0) {
+        verifiedUnsaved.forEach(r => {
+          r._appendedToMaster = true;
+          const { _appendedToMaster, ...cleanRow } = r;
+          state.masterRecords.push(structuredClone(cleanRow));
+        });
+        updateMasterCounters();
+      }
+
+      state.selectedFile = null;
+      state.currentFilename = '';
+      state.records = [];
+      state.expandedQuotes.clear();
+      document.getElementById('pdf-input').value = '';
+      document.getElementById('dropzone-title').innerHTML =
+        'Drag &amp; drop a PDF paper here, or <span class="text-emerald-600 underline">choose file</span>';
+      document.getElementById('dropzone-subtitle').textContent =
+        'Accepts single .pdf research paper • Extracts monomers, hardeners, ratio, curing, substrate & strength';
+      document.getElementById('selected-file-pill').textContent = 'No file selected';
+      document.getElementById('current-paper-label').textContent =
+        'Click any cell to edit inline • Toggle Verify once cross-checked against the source quote';
+
+      renderTable();
+      showToast(
+        verifiedUnsaved.length > 0
+          ? `Saved ${verifiedUnsaved.length} verified row(s) to Master Log. Ready for next PDF upload.`
+          : 'Upload box cleared and ready for the next paper.'
+      );
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // 6. EVENT WIRING
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      renderTable();
+      updateMasterCounters();
+
+      const dropzone = document.getElementById('dropzone');
+      const pdfInput = document.getElementById('pdf-input');
+
+      dropzone.addEventListener('click', () => pdfInput.click());
+      dropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          pdfInput.click();
+        }
+      });
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dropzone-active');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('dropzone-active');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dropzone-active');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          setSelectedFile(e.dataTransfer.files[0]);
+        }
+      });
+      pdfInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          setSelectedFile(e.target.files[0]);
+        }
+      });
+
+      document.getElementById('extract-btn').addEventListener('click', handleExtractClick);
+      document.getElementById('load-sample-btn').addEventListener('click', loadSamplePaper);
+
+      document.getElementById('verify-all-btn').addEventListener('click', () => {
+        if (state.records.length === 0) return;
+        state.records.forEach(r => { r.verified = true; });
+        renderTable();
+        showToast(`Marked all ${state.records.length} row(s) as Verified.`);
+      });
+
+      document.getElementById('add-row-btn').addEventListener('click', () => {
+        state.records.push({
+          paper_title: state.currentFilename || 'Manual Entry',
+          epoxy_monomers: '',
+          hardener: '',
+          stoichiometric_ratio: '1.0',
+          cure_schedule: '',
+          substrate: 'Steel',
+          lap_shear_strength_mpa: '',
+          source_quote: '',
+          verified: false
+        });
+        renderTable();
+        showToast('Added blank row — click any cell to fill in values.');
+      });
+
+      document.getElementById('download-csv-btn').addEventListener('click', () => {
+        const verifiedRows = state.records.filter(r => r.verified);
+        const rowsToExport = verifiedRows.length > 0 ? verifiedRows : state.records;
+        const safeName = (state.currentFilename || 'extracted_paper')
+          .replace(/\.pdf$/i, '')
+          .replace(/[^a-z0-9_-]+/gi, '_');
+        downloadCsvFile(rowsToExport, `${safeName}_extracted.csv`);
+        if (rowsToExport.length > 0) {
+          showToast(`Downloaded ${rowsToExport.length} row(s) to CSV.`);
+        }
+      });
+
+      document.getElementById('append-master-btn').addEventListener('click', () => {
+        if (state.records.length === 0) {
+          showToast('No extracted rows to append.', 'warn');
+          return;
+        }
+        const verifiedRows = state.records.filter(r => r.verified);
+        const candidates = verifiedRows.length > 0 ? verifiedRows : state.records;
+        let added = 0;
+        candidates.forEach(r => {
+          if (!r._appendedToMaster) {
+            r._appendedToMaster = true;
+            const { _appendedToMaster, ...cleanRow } = r;
+            state.masterRecords.push(structuredClone(cleanRow));
+            added++;
+          }
+        });
+        updateMasterCounters();
+        showToast(
+          added > 0
+            ? `Appended ${added} row(s) to Session Master Log (Total: ${state.masterRecords.length}).`
+            : 'All current rows are already in the Session Master Log.'
+        );
+      });
+
+      document.getElementById('download-master-btn').addEventListener('click', () => {
+        downloadCsvFile(state.masterRecords, 'master_literature_dataset.csv');
+        if (state.masterRecords.length > 0) {
+          showToast(`Downloaded Master CSV with ${state.masterRecords.length} accumulated row(s).`);
+        }
+      });
+
+      document.getElementById('clear-master-btn').addEventListener('click', () => {
+        state.masterRecords = [];
+        state.records.forEach(r => { delete r._appendedToMaster; });
+        updateMasterCounters();
+        showToast('Cleared Session Master Log.');
+      });
+
+      document.getElementById('header-reset-btn').addEventListener('click', resetForNextUpload);
+      document.getElementById('footer-next-btn').addEventListener('click', resetForNextUpload);
+      document.getElementById('toast-close').addEventListener('click', () => {
+        document.getElementById('toast-banner').classList.add('hidden');
+      });
+    });
+  </script>
+</body>
+</html>
